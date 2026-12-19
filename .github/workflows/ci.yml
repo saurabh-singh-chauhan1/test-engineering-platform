@@ -19,10 +19,17 @@ jobs:
         run: uv run pytest -m "not slow" -q
       - name: Browser for the E2E tests
         run: uv run playwright install --with-deps chromium
-      - name: Docker sandbox image (Linux runners have Docker)
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: JS/TS sample dependencies (Jest, ts-jest, StrykerJS)
+        run: npm ci
+        working-directory: samples/jscart
+      - name: Docker sandbox images (Linux runners have Docker)
         if: runner.os == 'Linux'
-        run: docker build -t testeng-runner:py312 sandbox-images/python-runner
-      - name: Pipeline, platform, flaky, E2E and eval tests (scripted LLM; Docker tests skip without Docker)
+        run: |
+          docker build -t testeng-runner:py312 sandbox-images/python-runner
+          docker build -t testeng-node-runner:24 sandbox-images/node-runner
+      - name: Pipeline, platform, flaky, E2E, JS/TS and eval tests (scripted LLM; Docker tests skip without Docker)
         run: uv run pytest -m slow -q
       - name: Dogfooding - mutation report on the sample repo
         run: uv run testeng mutate samples/shopcart --top 3

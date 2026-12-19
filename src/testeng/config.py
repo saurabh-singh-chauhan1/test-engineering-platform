@@ -63,6 +63,9 @@ class Settings:
     docker_memory: str = field(default_factory=lambda: _env("TESTENG_DOCKER_MEMORY", "1g"))
     suite_timeout_s: int = field(default_factory=lambda: _int("TESTENG_SUITE_TIMEOUT", 600))
     test_timeout_s: float = field(default_factory=lambda: _float("TESTENG_TEST_TIMEOUT", 2.0))
+    # JS/TS track (Phase 9b): the Docker sandbox image and memory for Jest + StrykerJS
+    node_image: str = field(default_factory=lambda: _env("TESTENG_NODE_IMAGE", "testeng-node-runner:24"))
+    node_memory: str = field(default_factory=lambda: _env("TESTENG_NODE_MEMORY", "2g"))
     # Integration runs: the database server the platform starts for tests that need PostgreSQL (needs Docker)
     postgres_image: str = field(default_factory=lambda: _env("TESTENG_POSTGRES_IMAGE", "postgres:17-alpine"))
 

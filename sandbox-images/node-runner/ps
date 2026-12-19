@@ -1,0 +1,15 @@
+#!/bin/sh
+# Minimal `ps` for tree-kill, which StrykerJS uses to stop its test runners: supports exactly
+# `ps -o pid --no-headers --ppid <pid>` (the children of a process), read from /proc.
+ppid=""
+while [ $# -gt 0 ]; do
+  case "$1" in --ppid) ppid="$2"; shift ;; esac
+  shift
+done
+[ -n "$ppid" ] || { echo "ps shim: only --ppid is supported" >&2; exit 1; }
+found=1
+for d in /proc/[0-9]*; do
+  p=$(sed -n 's/^PPid:[[:space:]]*//p' "$d/status" 2>/dev/null)
+  if [ "$p" = "$ppid" ]; then echo "${d#/proc/}"; found=0; fi
+done
+exit $found

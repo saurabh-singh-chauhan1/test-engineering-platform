@@ -296,6 +296,42 @@ def e2e(url: str = typer.Argument(..., help="Base URL of a running app (staging 
         console.print(f"  [dim]– {name}: {escape(why)}[/]")
 
 
+@app.command("js")
+@_guard
+def js_cmd(repo: Path = typer.Argument(..., help="Folder of a JavaScript/TypeScript project (package.json, Jest)"),
+           top: int = typer.Option(None, help="Generate tests for the N riskiest exported functions"),
+           target: list[str] = typer.Option(None, "--target", "-t", help="Specific function(s), e.g. slugify"),
+           keep: bool = typer.Option(False, help="Keep the run's workspace (for debugging)")):
+    """JS/TS track (Phase 9b): write Jest tests, keep those that pass reliably, add coverage or kill StrykerJS
+    mutants, and report code that contradicts its doc comment."""
+    from .adapters.sandbox import LocalSandbox
+    from .adapters.sandbox.docker import NodeDockerSandbox
+    from .js.pipeline import JsPipeline
+    from .js.runner import JsSetupError
+    from .service import Platform
+
+    p = Platform(emit=lambda m: console.print(f"[cyan]•[/] {escape(m)}", highlight=False))
+    if settings.sandbox == "docker":
+        sandbox = NodeDockerSandbox(settings.node_image, cpus=settings.docker_cpus, memory=settings.node_memory)
+        sandbox.check()
+    else:
+        sandbox = LocalSandbox()
+    console.print(f"LLM: {escape(p.router.describe())}")
+    try:
+        res = JsPipeline(settings, p.router, sandbox, p.emit).run(repo, top=top, only=target or None,
+                                                                    keep_workspace=keep)
+    except JsSetupError as e:
+        console.print(f"[red]Setup:[/] {escape(str(e))}")
+        raise typer.Exit(1) from None
+    acc = sum(len(t.accepted) for t in res.targets)
+    bugs = sum(len(t.bugs) for t in res.targets)
+    console.print(f"\n[bold]Done.[/] {acc} test(s) accepted, {bugs} suspected bug(s). {escape(res.final_check)}")
+    for t in res.targets:
+        mut = f", mutants killed {t.killed_before} -> {t.killed_after} of {t.mutants_total}" if t.mutants_total else ""
+        console.print(f"  {escape(t.qualname)}: {len(t.accepted)} accepted{mut}")
+    console.print(f"Report: {res.out_dir / 'report.md'} · accepted tests: {res.out_dir / 'accepted'}")
+
+
 @app.command()
 @_guard
 def heal(test_dir: Path = typer.Argument(..., help="Folder with E2E test files"),

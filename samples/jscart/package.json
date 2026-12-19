@@ -1,0 +1,17 @@
+{
+  "name": "jscart",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sample TypeScript repo for testeng's JS/TS track (has one planted bug)",
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^9.0.0",
+    "@stryker-mutator/jest-runner": "^9.0.0",
+    "@types/jest": "^30.0.0",
+    "jest": "^30.0.0",
+    "ts-jest": "^29.4.0",
+    "typescript": "^5.9.0"
+  }
+}

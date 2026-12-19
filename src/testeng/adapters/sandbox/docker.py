@@ -20,6 +20,7 @@ from pathlib import Path
 from ...ports import ExecResult
 
 RUNNER_DIR = Path(__file__).resolve().parents[4] / "sandbox-images" / "python-runner"
+NODE_RUNNER_DIR = RUNNER_DIR.parent / "node-runner"
 
 
 class DockerError(RuntimeError):
@@ -163,3 +164,37 @@ class DockerSandbox:
             raise DockerError(f"installing the repo's dependencies failed:\n{build.stderr[-2000:]}")
         self.image = tag
         return tag
+
+
+class NodeDockerSandbox(DockerSandbox):
+    """The same locked-down container for the JS/TS track, on the official Node image (non-root user 1000)."""
+
+    def __init__(self, image: str = "testeng-node-runner:24", **kwargs):
+        super().__init__(image, **kwargs)
+        self.python = "node"
+        self.base_env = {}
+
+    def ensure_node_image(self) -> None:
+        """Build sandbox-images/node-runner once (network only during the build), like the Python runner image."""
+        if self._run([self.docker, "image", "inspect", self.image], capture_output=True).returncode == 0:
+            return
+        build = self._run([self.docker, "build", "-t", self.image, str(NODE_RUNNER_DIR)], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+        if build.returncode != 0:
+            raise DockerError(f"building {self.image} failed:\n{build.stderr[-2000:]}")
+
+    def install_node_modules(self, workspace: Path, timeout: float = 900) -> None:
+        """`npm ci --ignore-scripts` into the workspace: the only step with network, with no install scripts run,
+        in a throwaway container with the same user, capability and memory limits as the test runs."""
+        self.ensure_node_image()
+        npm = ["npm", "ci" if (workspace / "package-lock.json").exists() else "install", "--ignore-scripts",
+               "--no-audit", "--no-fund"]
+        cmd = [self.docker, "run", "--rm", "--user", "1000:1000", "--cap-drop", "ALL", "--security-opt",
+               "no-new-privileges", "--cpus", self.cpus, "--memory", self.memory, "--pids-limit", str(self.pids),
+               *self._mount(workspace), "-w", "/work", "-e", "HOME=/tmp", self.image, *npm]
+        try:
+            proc = self._run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        except subprocess.TimeoutExpired as e:
+            raise DockerError("installing npm dependencies timed out") from e
+        if proc.returncode != 0:
+            raise DockerError(f"installing npm dependencies failed:\n{(proc.stderr or proc.stdout)[-2000:]}")
