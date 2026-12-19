@@ -47,6 +47,7 @@ class DockerSandbox:
                  docker: str = "docker", runner=subprocess.run, warm: bool = True, volume: str = "",
                  volume_root: Path | None = None):
         self.image = image
+        self.base_image = image  # derived dependency images are always built FROM this, never from each other
         self.cpus = cpus
         self.memory = memory
         self.pids = pids
@@ -156,21 +157,23 @@ class DockerSandbox:
 
     def ensure_image(self, dependencies: list[str]) -> str:
         """Base runner image, plus a derived image with the repo's dependencies (network only during the build)."""
-        if self._run([self.docker, "image", "inspect", self.image], capture_output=True).returncode != 0:
-            build = self._run([self.docker, "build", "-t", self.image, str(RUNNER_DIR)], capture_output=True,
+        base = self.base_image
+        if self._run([self.docker, "image", "inspect", base], capture_output=True).returncode != 0:
+            build = self._run([self.docker, "build", "-t", base, str(RUNNER_DIR)], capture_output=True,
                               text=True, encoding="utf-8", errors="replace")
             if build.returncode != 0:
-                raise DockerError(f"building {self.image} failed:\n{build.stderr[-2000:]}")
-        if not dependencies:
-            return self.image
+                raise DockerError(f"building {base} failed:\n{build.stderr[-2000:]}")
+        if not dependencies:  # also after a repo with dependencies (an eval reuses one sandbox for every case)
+            self.image, self.base_env = base, {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+            return base
         self.base_env = {}
         digest = hashlib.sha256("\n".join(sorted(dependencies)).encode()).hexdigest()[:12]
-        tag = f"{self.image.split(':')[0]}-deps:{digest}"
+        tag = f"{base.split(':')[0]}-deps:{digest}"
         if self._run([self.docker, "image", "inspect", tag], capture_output=True).returncode == 0:
             self.image = tag
             return tag
         reqs = " ".join(f"'{d}'" for d in dependencies if "'" not in d)
-        dockerfile = f"FROM {self.image}\nUSER root\nRUN pip install --no-cache-dir {reqs}\nUSER 1000:1000\n"
+        dockerfile = f"FROM {base}\nUSER root\nRUN pip install --no-cache-dir {reqs}\nUSER 1000:1000\n"
         build = self._run([self.docker, "build", "-t", tag, "-"], input=dockerfile, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if build.returncode != 0:
             raise DockerError(f"installing the repo's dependencies failed:\n{build.stderr[-2000:]}")

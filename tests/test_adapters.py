@@ -213,6 +213,9 @@ def test_docker_dependency_image_is_built_once_per_dependency_set(tmp_path):
     assert tag.startswith("testeng-runner-deps:") and sb.image == tag and sb.base_env == {}
     build = next(c for c in fake.calls if c[1] == "build")
     assert build[-1] == "-"  # Dockerfile from stdin: FROM base, pip install, back to the non-root user
+    # A second repo (the eval reuses one sandbox): derived FROM the base again, never stacked on the first one.
+    assert sb.ensure_image(["rich>=13"]).startswith("testeng-runner-deps:")
+    assert sb.ensure_image([]) == "testeng-runner:py312" and sb.base_env == {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
 
 
 def test_ollama_adapter_structured_output_and_errors():

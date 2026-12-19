@@ -1,0 +1,1 @@
+{"failures":[{"test":"test_parse_duration_valid[minutes_and_seconds]","verdict":"code_bug","reasoning":"The code multiplies minutes by 3600 instead of 60 when calculating the total seconds.","spec_quote":"Seconds in a duration like \"1h30m\" or \"45s\": h = hours, m = minutes, s = seconds.","expected":"90","actual":"3630","confidence":0.99}]}

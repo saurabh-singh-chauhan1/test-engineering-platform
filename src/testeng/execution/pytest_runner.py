@@ -72,7 +72,12 @@ def relativize(text: str, root: Path) -> str:
     variants = {str(root), str(root).replace("\\", "/"), root.as_posix(), "/work"}
     for v in sorted(variants, key=len, reverse=True):
         text = re.sub(re.escape(v) + r"[\\/]", "", text, flags=re.I if os.name == "nt" else 0)
+    if os.name == "nt":  # tests\test_a.py:21 -> tests/test_a.py:21, so Windows and Linux prompts are the same
+        text = _WIN_PATH.sub(lambda m: m.group(1).replace("\\", "/"), text)
     return text
+
+
+_WIN_PATH = re.compile(r"(?<![\w\\:])((?:[\w.-]+\\)+[\w.-]+\.py)\b")  # a repo-relative path with backslashes
 
 
 class PytestRunner:

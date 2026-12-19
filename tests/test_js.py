@@ -170,10 +170,12 @@ def _node_ready() -> bool:
 
 
 def _docker_node_ready() -> bool:
+    """A Docker daemon that runs Linux containers (GitHub's Windows runners only run Windows containers)."""
     try:
-        return subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0
+        info = subprocess.run(["docker", "info", "--format", "{{.OSType}}"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return False
+    return info.returncode == 0 and info.stdout.strip() == "linux"
 
 
 @pytest.fixture(params=["local", pytest.param("docker", marks=pytest.mark.docker)])
@@ -185,7 +187,7 @@ def js_sandbox(request):
 
         return LocalSandbox()
     if not _docker_node_ready():
-        pytest.skip("Docker daemon not available")
+        pytest.skip("Docker daemon with Linux containers not available")
     from testeng.adapters.sandbox.docker import NodeDockerSandbox
 
     return NodeDockerSandbox(memory="2g")
