@@ -109,6 +109,7 @@ def test_relativize_strips_the_workspace_path():
 
     root = Path("C:/Users/x/Temp/run-1/ws") if __import__("os").name == "nt" else Path("/tmp/run-1/ws")
     text = f"only run by failing test cases:\n    {root}{__import__('os').sep}tests{__import__('os').sep}t.py:9"
-    assert relativize(text, root).endswith("tests" + __import__("os").sep + "t.py:9")
+    assert relativize(text, root).endswith("tests/t.py:9")  # "/" on every OS: prompts must match across OSes
     assert str(root) not in relativize(text, root)
+    assert relativize("re.compile(r'\\d+\\.py')", root) == "re.compile(r'\\d+\\.py')"  # not a path: unchanged
     assert relativize("/work/tests/t.py:3 in docker", Path("/elsewhere")) == "tests/t.py:3 in docker"
