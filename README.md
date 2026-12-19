@@ -2,16 +2,9 @@
 
 A platform that finds untested and risky code in a repository, writes unit and end-to-end tests for it, and **proves the tests are useful**: each one must pass reliably, add coverage or catch injected bugs (mutation testing), and must not lock in a bug. It reports suspected code bugs with reproducing tests, finds and explains flaky tests, heals end-to-end tests broken by UI changes, and opens pull requests with the accepted tests.
 
-> **Status:** ✅ Phases 1-8 built: CLI, gates, mutation testing, code RAG, flaky detective, platform (API, Postgres,
-> Redis workers, Docker sandboxes), GitHub integration, React dashboard, Playwright E2E + healing, evals and
-> observability. Phase 9: the integration-test writer and a JS/TS track (Jest + StrykerJS, CLI) are built;
-> JS/TS in the platform and Java are next. 145 tests.
-> See the [Roadmap](#-roadmap).
-
 ---
 
 ## 📌 Table of Contents
-- [Why this project](#-why-this-project)
 - [Core principle](#-core-principle-no-test-accepted-on-the-llms-word)
 - [Features](#-features)
 - [What a run does](#-what-a-run-does)
@@ -21,10 +14,8 @@ A platform that finds untested and risky code in a repository, writes unit and e
 - [RAG design](#-rag-design)
 - [Software engineering concepts covered](#-software-engineering-concepts-covered)
 - [Tech stack](#-tech-stack)
-- [Data model](#-data-model)
 - [API](#-api)
 - [Project structure](#-project-structure)
-- [Getting started](#-getting-started)
 - [Configuration](#-configuration)
 - [Usage](#-usage)
 - [Sandbox security](#-sandbox-security)
@@ -33,21 +24,6 @@ A platform that finds untested and risky code in a repository, writes unit and e
 - [What has been verified](#-what-has-been-verified)
 - [Roadmap](#-roadmap)
 - [Responsible use](#-responsible-use)
-- [Changelog](#-changelog)
-
----
-
-## 💡 Why this project
-Most AI test generators stop at "the LLM wrote a test and it passes." A test that passes but checks nothing is worse than no test, because it gives false confidence; a test that passes because it asserts the *buggy* behaviour is worse still, because it blocks the fix. This platform treats test generation as an **engineering problem with measurable outcomes**:
-
-| Question | How the platform answers it |
-|---|---|
-| Does the test run? | Executed in an isolated sandbox |
-| Is it reliable? | Re-run several times in seeded random orders with different hash seeds |
-| Does it test new code? | Per-test line and branch coverage (coverage.py dynamic contexts) |
-| Does it actually catch bugs? | Mutation testing: it must fail on injected bugs the existing tests miss |
-| Is the code under test wrong? | Failures are triaged; a *code bug* needs a verbatim spec quote and a reproducing failure, and is reported, never "fixed" by weakening the test |
-| Does it lock a bug in? | Tests that assert a result a confirmed bug report disputes are rejected; the eval harness measures this |
 
 ---
 
@@ -236,23 +212,6 @@ Implemented as a **LangGraph** state machine checkpointed after every node (SQLi
 
 ---
 
-## 🗃 Data model
-```
-Repo(id, location, name, language, settings{github})
-Run(id, repo_id, commit_sha, trigger, scope, status, stage, error, profile, llm, pr_url, dedupe_key, started_at,
-    finished_at)
-Target(id, run_id, position, key, file, symbol, risk, reasons, coverage_before, status, metrics, test_path, file_code)
-GeneratedTest(id, run_id, target_key, name, path, code, status, reason, gate_results, attempts, items)
-MutationResult(id, run_id, target_key, mutant_id, line, operator, description, before, after)
-SuspectedBug(id, run_id, target_key, unit, repro_code, explanation, spec_quote, expected, actual, confidence, failure)
-RunMetrics(run_id, coverage_before/after, mutation_before/after, accepted, rejected, bugs, llm_calls)
-FlakyTest(id, repo_id, test_id, flake_rate, runs, failures, root_cause, polluter, evidence, explanation, fix, status,
-          first_seen, last_seen)
-User(id, name, role, github_login, tokens_after) · ApiKey(id, user_id, prefix, digest, revoked, last_used) · DeadLetter(id, job, args, error, tries)
-```
-
----
-
 ## 🔌 API
 OpenAPI docs at `/docs`. All routes except `/health`, `/auth/*` and `/webhooks/github` need `Authorization: Bearer <API key or JWT>`.
 
@@ -304,39 +263,6 @@ test-engineering-platform/
 ├── benchmarks/                     # known-bug cases (generated), BugsInPy converter
 └── tests/                          # 145 tests
 ```
-
----
-
-## 🚀 Getting started
-```bash
-cd test-engineering-platform
-uv sync
-copy .env.example .env                 # add GEMINI_API_KEY (free: https://aistudio.google.com/apikey)
-uv run testeng doctor                  # test tools, Docker, Ollama, API key
-
-# No LLM needed
-uv run testeng analyze samples/shopcart --mutation     # coverage, risk ranking, mutation score
-uv run testeng flaky samples/flakylab                  # flaky tests and why
-uv run testeng demo                                    # full pipeline with a scripted LLM, for the dashboard
-
-# With an LLM
-uv run testeng run samples/shopcart --top 3
-uv run testeng report <run-id>
-cd samples/jscart && npm ci && cd ../..        # JS/TS track: Jest, ts-jest, StrykerJS
-uv run testeng js samples/jscart --top 3
-
-# Dashboard (single machine): API + built dashboard on http://localhost:8000
-cd dashboard && npm install && npm run build && cd ..
-TESTENG_AUTH=0 uv run testeng api
-
-# Full platform (Postgres, Redis, workers, Docker sandboxes); set TESTENG_SECRET (32+ chars) in .env first
-docker build -t testeng-runner:py312 sandbox-images/python-runner
-docker build -t testeng-node-runner:24 sandbox-images/node-runner   # JS/TS track (built on first use too)
-docker compose up --build -d
-docker compose exec api testeng admin create-user you --role admin
-docker compose exec api testeng admin create-key you
-```
-Optional: `ollama pull qwen2.5-coder:7b` moves the bulk work to a local model at no cost; `uv run playwright install chromium` for E2E. Tests: `uv run pytest` (`-m "not slow"` for the fast ones).
 
 ---
 
@@ -459,19 +385,3 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 - Generated tests always go through review: a patch, `testeng apply`, or a PR on a new branch. Nothing is pushed to an existing branch.
 - The free Gemini tier may use submitted data to improve Google's products. For private code, use local mode (`ollama` for every model). E2E sign-in credentials are sent to the model: use test accounts.
 - Suspected bugs are reported with a reproducing test and a confidence score. They are leads for a person, not verdicts.
-
----
-
-## 📝 Changelog
-| Date | Change |
-|---|---|
-| 2026-12-09 | Project selected; README with architecture, pipeline, agents, stack, data model, API and roadmap |
-| 2026-12-11 | Phases 1-2: hexagonal core, LangGraph pipeline with resume, per-test coverage, own mutation engine, gates with set-cover selection, failure triage and bug reports, LLM router with budget, local and Docker sandboxes, SQLAlchemy store, CLI |
-| 2026-12-11 | Live eval recorded (6/6 detected, 0 false reports, 0 bug-locking); bug cases split out of multi-case tests; merged duplicate reports; parametrize-aware bug-locking removal; workspace paths stripped from tool output; full-platform live run |
-| 2026-12-11 | Live Gemini verification; spec audit against bug-locking tests (found by the live run); pre-migration database adoption; CI `hashFiles` fix; Windows-safe BugsInPy extraction; Ollama adapter tests |
-| 2026-12-11 | Docker sandbox verified end to end (warm containers); Phases 3-8: code RAG, flaky detective, platform (API, Postgres, arq, auth), GitHub + dashboard, Playwright E2E + healing, evals with bug-locking gate, observability; Compose stack verified live |
-| 2026-12-19 | Review fixes: each git URL run gets its own fresh clone (no shared folder for same-name repos, no stale or racing checkouts); links pointing outside a repo are never followed; `runs.trigger`/`stage` widened for long user names on Postgres; revoking keys also ends JWT sessions; one run per PR head commit, atomically; run ids carry the year |
-| 2026-12-19 | Phase 9a: integration-test writer (`--integration`, API `kind`, Action `tests` input). Finds functions that use a database, HTTP or other repo modules; gives tests a temp SQLite file or a fresh PostgreSQL database per test (run by the platform on an internal Docker network); HTTP faked with `monkeypatch`; `bookstore` sample with a planted bug. Docker sandbox, Ollama and Playwright verified live; a failed local-model call (timeout, repeat loop, broken JSON) now goes to the hard model instead of pausing the run, and local output is capped at 8192 tokens |
-| 2026-12-19 | Phase 9b part 1: JS/TS track (`testeng js`, Jest + StrykerJS, tree-sitter, `samples/jscart`, node-runner sandbox image). Live checks: fully local Ollama run, real PR bot on GitHub.com, BugsInPy in Docker. Eval fix: the check against the fixed version runs in the run's own sandbox, and only real failures count as bug-locking. Git repo published to GitHub |
-| 2026-12-19 | Fixes from the live integration runs: a failed local-model call goes to the hard model; a later round never imports a name twice; the integration writer is shown the repo's database setup code; the spec audit probes fixture-based calls with the flagged test's own setup (it found the `bookstore` bug live) |
-| 2026-12-19 | First CI run on GitHub found two bugs Docker Desktop and a local `.env` had hidden: on Linux the Docker sandbox now runs as the host user's uid (the runner's 1001 could not be written by uid 1000), and replaying recorded answers no longer needs a Gemini key. Design notes kept out of the public repo |
