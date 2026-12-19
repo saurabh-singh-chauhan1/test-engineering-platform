@@ -5,7 +5,7 @@ A platform that finds untested and risky code in a repository, writes unit and e
 > **Status:** ✅ Phases 1-8 built: CLI, gates, mutation testing, code RAG, flaky detective, platform (API, Postgres,
 > Redis workers, Docker sandboxes), GitHub integration, React dashboard, Playwright E2E + healing, evals and
 > observability. Phase 9: the integration-test writer and a JS/TS track (Jest + StrykerJS, CLI) are built;
-> JS/TS in the platform and Java are next. 144 tests.
+> JS/TS in the platform and Java are next. 145 tests.
 > See the [Roadmap](#-roadmap).
 
 ---
@@ -52,7 +52,7 @@ Most AI test generators stop at "the LLM wrote a test and it passes." A test tha
 ---
 
 ## 🛡 Core principle: no test accepted on the LLM's word
-A generated test function is kept only if it passes every **acceptance gate** ([ADR 0002](docs/adr/0002-acceptance-gates-and-set-cover.md)):
+A generated test function is kept only if it passes every **acceptance gate**:
 
 1. **Runs:** parses, imports and executes in the sandbox (with a socket/subprocess guard).
 2. **Passes:** or its failure is a verified code bug, reported separately with a reproducing test; a multi-case test that exposes a bug keeps its other cases (the Fixer drops only the bug case).
@@ -84,7 +84,7 @@ Failing tests are triaged (rules first, the LLM only for ambiguous cases) and te
 | **Self-Healing E2E** | Matches broken locators against the failure-time accessibility tree, verifies by re-running, applies only on approval | 7 ✅ |
 | **Evals + operations** | Known-bug benchmark scored against fixed versions, CI gate with recorded replay, OpenTelemetry, Prometheus, JSON logs | 8 ✅ |
 | **Integration Test Writer** | Tests across modules with real databases (fresh SQLite file or PostgreSQL database per test, served by the platform on a private network) and faked HTTP | 9 ✅ |
-| **JS/TS track** | `testeng js`: tree-sitter analysis of JS/TS, Jest tests through the same gates, StrykerJS kill matrix, doc-comment bug reports ([ADR 0010](docs/adr/0010-js-ts-track.md)) | 9b ✅ (CLI) |
+| **JS/TS track** | `testeng js`: tree-sitter analysis of JS/TS, Jest tests through the same gates, StrykerJS kill matrix, doc-comment bug reports | 9b ✅ (CLI) |
 
 ---
 
@@ -146,9 +146,9 @@ The offline end-to-end test runs exactly this with a scripted, adversarial LLM (
    Observability: OpenTelemetry traces (→ Jaeger / Langfuse) · Prometheus metrics · JSON logs
 ```
 
-**Design choices** (ADRs in [docs/adr](docs/adr))
-- **Hexagonal architecture** ([0001](docs/adr/0001-hexagonal-architecture.md)): `domain/` is stdlib-only (gates, mutation engine, triage, policy, risk, flakiness rules); adapters implement the `Sandbox`, `LLM`, store, queue and git ports and are swapped in tests.
-- **Idempotent jobs** ([0006](docs/adr/0006-platform-queue-and-workers.md)): job ids per unit of work, checkpoints per pipeline step, idempotent writes per target; GitHub redeliveries detected by head SHA.
+**Design choices**
+- **Hexagonal architecture**: `domain/` is stdlib-only (gates, mutation engine, triage, policy, risk, flakiness rules); adapters implement the `Sandbox`, `LLM`, store, queue and git ports and are swapped in tests.
+- **Idempotent jobs**: job ids per unit of work, checkpoints per pipeline step, idempotent writes per target; GitHub redeliveries detected by head SHA.
 - **Everything expensive is cached**: LLM responses by prompt hash (also the replay log for resume and for CI evals), embeddings by chunk hash, the dependency image per dependency set.
 
 ---
@@ -171,7 +171,7 @@ The offline end-to-end test runs exactly this with a scripted, adversarial LLM (
    spec audit + probe ─▶ set cover ─▶ bug-locking check ─▶ accept ─▶ next round on survivors ─▶ full-suite check ─▶ PR
 ```
 
-Implemented as a **LangGraph** state machine checkpointed after every node (SQLite locally, Postgres in platform mode). The state is just a run id and a cursor; a resumed run redoes the interrupted target and its earlier LLM calls come from the cache ([ADR 0004](docs/adr/0004-llm-tiers-and-budget.md)).
+Implemented as a **LangGraph** state machine checkpointed after every node (SQLite locally, Postgres in platform mode). The state is just a run id and a cursor; a resumed run redoes the interrupted target and its earlier LLM calls come from the cache.
 
 ---
 
@@ -185,7 +185,7 @@ Implemented as a **LangGraph** state machine checkpointed after every node (SQLi
 | **Unit / Property Test Writer** | pytest + Hypothesis tests | LLM (bulk tier) | Test file |
 | **Failure Classifier** | Test bug, code bug or environment | Rules + LLM (hard tier), quote verification | `FailureVerdict` |
 | **Fixer** | Repairs wrong tests, never weakens them | LLM, per-test merge, weakening check | Patched file |
-| **Mutation Judge** | Baseline survivors, per-test kill matrix | Own AST engine ([ADR 0003](docs/adr/0003-own-mutation-engine.md)) | Mutation results |
+| **Mutation Judge** | Baseline survivors, per-test kill matrix | Own AST engine | Mutation results |
 | **Flaky Detective** | Shuffled runs, isolation/hash-seed experiments, polluter bisection, optional LLM explanation | Own pytest plugin | Flaky report |
 | **E2E Explorer / Writer** | Crawl, map flows, write role-based Playwright tests | Playwright, accessibility tree | E2E tests |
 | **Healer** | Verified locator replacements for approval | Accessibility tree at failure | Patch |
@@ -206,13 +206,13 @@ Implemented as a **LangGraph** state machine checkpointed after every node (SQLi
 | Area | Where it appears |
 |---|---|
 | **Testing theory** | Coverage (line/branch, per test), mutation testing, property-based testing, test oracles from specs, flaky-test root causes, characterization vs bug-locking tests |
-| **Architecture** | Hexagonal / ports and adapters, 9 ADRs |
+| **Architecture** | Hexagonal / ports and adapters |
 | **Distributed systems** | Job queue, idempotent workers, retries with backoff, dead-letter table, resumable checkpointed runs, quota-aware rescheduling |
 | **Backend** | REST API with OpenAPI, Postgres + Alembic migrations, API keys, JWT, GitHub OAuth, role-based access |
 | **Security** | Sandboxed untrusted code (network-less, capability-free containers, per-run volume subpaths), secret stripping, HMAC webhooks, prompt-injection defence (repo content is fenced data; model claims are verified in code) |
 | **DevOps** | Docker Compose, multi-job GitHub Actions CI, a published GitHub Action, migrations as a deploy step |
 | **Observability** | OpenTelemetry traces with GenAI attributes (Langfuse-ready), Prometheus metrics, JSON logs with trace ids |
-| **Quality of the platform itself** | 144 tests, eval gate in CI, dogfooded mutation report |
+| **Quality of the platform itself** | 145 tests, eval gate in CI, dogfooded mutation report |
 
 ---
 
@@ -280,7 +280,6 @@ test-engineering-platform/
 ├── README.md · LICENSE · pyproject.toml · .env.example · Dockerfile · docker-compose.yml
 ├── .github/workflows/ci.yml        # lint, unit, pipeline/Docker/E2E tests, dashboard build, eval gate, compose boot
 ├── action/                         # the published GitHub Action
-├── docs/adr/ · docs/deploy.md      # 10 ADRs, deployment and operations guide
 ├── src/testeng/
 │   ├── domain/                     # pure core: models, mutation, testcode, policy, gates, risk, triage, flakiness
 │   ├── ports/                      # Sandbox and LLM interfaces
@@ -303,7 +302,7 @@ test-engineering-platform/
 ├── samples/                        # shopcart (planted bug), bookstore (integration: SQLite + HTTP, planted bug),
 │                                   # flakylab (one flaky test per cause), todo_web (E2E app), jscart (TypeScript, planted bug)
 ├── benchmarks/                     # known-bug cases (generated), BugsInPy converter
-└── tests/                          # 144 tests
+└── tests/                          # 145 tests
 ```
 
 ---
@@ -330,10 +329,12 @@ uv run testeng js samples/jscart --top 3
 cd dashboard && npm install && npm run build && cd ..
 TESTENG_AUTH=0 uv run testeng api
 
-# Full platform (Postgres, Redis, workers, Docker sandboxes): see docs/deploy.md
+# Full platform (Postgres, Redis, workers, Docker sandboxes); set TESTENG_SECRET (32+ chars) in .env first
 docker build -t testeng-runner:py312 sandbox-images/python-runner
 docker build -t testeng-node-runner:24 sandbox-images/node-runner   # JS/TS track (built on first use too)
 docker compose up --build -d
+docker compose exec api testeng admin create-user you --role admin
+docker compose exec api testeng admin create-key you
 ```
 Optional: `ollama pull qwen2.5-coder:7b` moves the bulk work to a local model at no cost; `uv run playwright install chromium` for E2E. Tests: `uv run pytest` (`-m "not slow"` for the fast ones).
 
@@ -344,7 +345,7 @@ All settings are environment variables (or `.env`); [.env.example](.env.example)
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TESTENG_LLM_BULK` / `TESTENG_LLM_HARD` | `ollama:qwen2.5-coder:7b` / `gemini` | Model tiers ([ADR 0004](docs/adr/0004-llm-tiers-and-budget.md)) |
+| `TESTENG_LLM_BULK` / `TESTENG_LLM_HARD` | `ollama:qwen2.5-coder:7b` / `gemini` | Model tiers |
 | `GEMINI_API_KEY` | - | Free-tier key |
 | `TESTENG_RUN_BUDGET_CALLS` | 50 | Max uncached cloud calls per invocation |
 | `TESTENG_LLM_CACHE_DIR` / `TESTENG_LLM_REPLAY` | data/llm_cache / 0 | Cache location; replay-only mode for CI evals |
@@ -352,7 +353,7 @@ All settings are environment variables (or `.env`); [.env.example](.env.example)
 | `TESTENG_RAG` | `hybrid` | `hybrid`, `bm25` or `off` |
 | `TESTENG_TOP` · `TESTENG_MAX_ATTEMPTS` · `TESTENG_MAX_ROUNDS` | 5 · 3 · 2 | Targets, fix attempts, writing rounds |
 | `TESTENG_DETERMINISM_RUNS` · `TESTENG_MAX_MUTANTS` | 5 · 30 | Gate strength |
-| `TESTENG_POSTGRES_IMAGE` | `postgres:17-alpine` | Database the platform starts for integration tests that use PostgreSQL ([ADR 0009](docs/adr/0009-integration-tests.md)) |
+| `TESTENG_POSTGRES_IMAGE` | `postgres:17-alpine` | Database the platform starts for integration tests that use PostgreSQL |
 | `TESTENG_DB_URL` | `sqlite:///data/testeng.db` | `postgresql+psycopg://...` in platform mode |
 | `TESTENG_QUEUE` · `TESTENG_REDIS_URL` | `inline` · `redis://localhost:6379` | `arq` in platform mode |
 | `TESTENG_SECRET` · `TESTENG_AUTH` | - · 1 | JWT secret (>= 32 bytes) · auth on/off |
@@ -386,7 +387,7 @@ A run writes `data/runs/<run-id>/`: `report.md`, `accepted/`, `patch.diff`, `bug
 ---
 
 ## 🔒 Sandbox security
-Generated tests and the target repo are **untrusted code** ([ADR 0005](docs/adr/0005-sandboxing.md)). Every run works on a **copy** of the repo, never your checkout; a git URL is cloned into the run's own folder, and links that point outside the repo are never followed, copied or sent to the LLM. Generated tests are checked statically (no network/process imports, deletes, env changes, sleeps, writes outside `tmp_path`) and run under a guard that blocks sockets and new processes.
+Generated tests and the target repo are **untrusted code**. Every run works on a **copy** of the repo, never your checkout; a git URL is cloned into the run's own folder, and links that point outside the repo are never followed, copied or sent to the LLM. Generated tests are checked statically (no network/process imports, deletes, env changes, sleeps, writes outside `tmp_path`) and run under a guard that blocks sockets and new processes.
 
 - `TESTENG_SANDBOX=local` runs pytest as a subprocess with secrets stripped from its environment and the process tree killed on timeout. It cannot stop malicious code reading your files: **use it only for code you trust.**
 - `TESTENG_SANDBOX=docker` runs commands in warm, locked-down containers: no network, CPU/memory/PID limits, non-root user, all capabilities dropped, no-new-privileges, tmpfs `/tmp`, only the run's own folder mounted (a volume subpath when workers are containers), no host environment. Dependencies are installed into a per-dependency-set image, the only step with network access.
@@ -404,7 +405,7 @@ Generated tests and the target repo are **untrusted code** ([ADR 0005](docs/adr/
 ---
 
 ## 📊 Evaluation
-`testeng eval` ([ADR 0008](docs/adr/0008-evaluation-against-ground-truth.md)) runs the pipeline on known-bug cases (`benchmarks/known_bugs`: 6 bugs that contradict their docstrings + a no-bug control; BugsInPy cases via `benchmarks/bugsinpy.py`) and scores it **against the fixed versions**, not the model's claims:
+`testeng eval` runs the pipeline on known-bug cases (`benchmarks/known_bugs`: 6 bugs that contradict their docstrings + a no-bug control; BugsInPy cases via `benchmarks/bugsinpy.py`) and scores it **against the fixed versions**, not the model's claims:
 
 | Metric | Definition | Target |
 |---|---|---|
@@ -420,7 +421,7 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 ---
 
 ## ✅ What has been verified
-- **Offline, in tests (144):** the full pipeline with an adversarial scripted LLM, in the local **and** the Docker sandbox; pause on budget and resume; flaky detection on a sample with one flaky test per cause; the REST API with a real run through the job queue; job retry/reschedule/dead-letter semantics; webhooks, PR bot and GitHub App auth against a faked GitHub; GitHub OAuth; Playwright exploration, E2E generation and healing in a real browser; the eval harness against ground truth; tracing and metrics.
+- **Offline, in tests (145):** the full pipeline with an adversarial scripted LLM, in the local **and** the Docker sandbox; pause on budget and resume; flaky detection on a sample with one flaky test per cause; the REST API with a real run through the job queue; job retry/reschedule/dead-letter semantics; webhooks, PR bot and GitHub App auth against a faked GitHub; GitHub OAuth; Playwright exploration, E2E generation and healing in a real browser; the eval harness against ground truth; tracing and metrics.
 - **Live with Docker Compose:** Postgres + Redis + API + arq worker; a flaky scan through the queue with sibling sandbox containers on volume subpaths (correct verdicts, polluter found); a pipeline run whose baseline and risk ranking ran in the Docker sandbox with checkpoints in Postgres, pausing cleanly without an API key; an in-place migration of the live database; the dashboard served by the API, signed in with an API key.
 - **Also checked:** the Ollama adapter against a fake Ollama server (structured output, missing model, server down) and the router's fallback when Ollama is unreachable; the CI workflow, the Action and the Compose file validated structurally (this found and fixed a `hashFiles()` in a job-level `if`, which GitHub rejects); the BugsInPy converter on three real PySnooper bugs (it found the changed function of each; this also fixed a Windows-only shell pipeline).
 - **Live with Gemini (free tier):** two targets of the sample repo, coverage 26.3% -> 49.7% and mutation score 0% -> 100%, 4 tests accepted. That first live run exposed a real weakness: the model wrote `(10, 0)` for `bulk_discount_percent`, copying the code instead of the docstring, and the test was accepted, locking the planted bug in. The spec audit was added in response; on the re-run the live model flagged the case, the probe confirmed the violation, the planted bug was reported with the docstring quoted, and the contradicting cases were dropped (mutation score 95%: the one survivor is the bug's own fix, `> 10` -> `>= 10`). The same run also found and fixed two migration bugs (adopting a database made before migrations; an empty `alembic_version` left by a crashed SQLite upgrade).
@@ -437,7 +438,7 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 ---
 
 ## 🗺 Roadmap
-- [x] **Phase 0:** design, README, ADRs
+- [x] **Phase 0:** design and README
 - [x] **Phase 1: core CLI loop.** Repo analyzer, per-test baseline, unit test writer, local + Docker sandbox, gates, fixer loop, LangGraph resume
 - [x] **Phase 2: proving test quality.** Mutation judge, risk prioritizer, failure classifier + bug reports, Hypothesis, set-cover dedupe
 - [x] **Phase 3: RAG + graph context.** tree-sitter chunks, call graph, style matching, bug history, hybrid retrieval
@@ -446,8 +447,8 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 - [x] **Phase 6: GitHub + dashboard.** App/token auth, webhooks, PR bot, metric comments, Action, OAuth sign-in, React dashboard
 - [x] **Phase 7: end-to-end testing.** Playwright explorer, role-based test writer, route-coverage gate, self-healing locators with approval
 - [x] **Phase 8: evals + operations.** Known-bug benchmark, bug-locking metric, CI gate with replay, OpenTelemetry, Prometheus, deployment guide
-- [x] **Phase 9a: integration-test writer.** Integration signals, real collaborators in context, platform-run databases (SQLite per test, PostgreSQL on a private network) instead of Testcontainers in the sandbox, faked HTTP ([ADR 0009](docs/adr/0009-integration-tests.md))
-- [x] **Phase 9b, part 1: JS/TS track.** `testeng js`: tree-sitter analysis, Jest tests through the same gates, StrykerJS kill matrix, doc-comment bug reports, local + Docker sandboxes ([ADR 0010](docs/adr/0010-js-ts-track.md))
+- [x] **Phase 9a: integration-test writer.** Integration signals, real collaborators in context, platform-run databases (SQLite per test, PostgreSQL on a private network) instead of Testcontainers in the sandbox, faked HTTP
+- [x] **Phase 9b, part 1: JS/TS track.** `testeng js`: tree-sitter analysis, Jest tests through the same gates, StrykerJS kill matrix, doc-comment bug reports, local + Docker sandboxes
 - [ ] **Phase 9b, part 2:** JS/TS runs in the platform (store, API, dashboard, PR bot), Vitest, ESM-only projects
 - [ ] **Phase 9b, part 3 (stretch):** Java via Defects4J (needs a JDK; not started)
 
@@ -470,6 +471,7 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 | 2026-12-11 | Live Gemini verification; spec audit against bug-locking tests (found by the live run); pre-migration database adoption; CI `hashFiles` fix; Windows-safe BugsInPy extraction; Ollama adapter tests |
 | 2026-12-11 | Docker sandbox verified end to end (warm containers); Phases 3-8: code RAG, flaky detective, platform (API, Postgres, arq, auth), GitHub + dashboard, Playwright E2E + healing, evals with bug-locking gate, observability; Compose stack verified live |
 | 2026-12-19 | Review fixes: each git URL run gets its own fresh clone (no shared folder for same-name repos, no stale or racing checkouts); links pointing outside a repo are never followed; `runs.trigger`/`stage` widened for long user names on Postgres; revoking keys also ends JWT sessions; one run per PR head commit, atomically; run ids carry the year |
-| 2026-12-19 | Phase 9a: integration-test writer (`--integration`, API `kind`, Action `tests` input). Finds functions that use a database, HTTP or other repo modules; gives tests a temp SQLite file or a fresh PostgreSQL database per test (run by the platform on an internal Docker network); HTTP faked with `monkeypatch`; `bookstore` sample with a planted bug; ADR 0009. Docker sandbox, Ollama and Playwright verified live; a failed local-model call (timeout, repeat loop, broken JSON) now goes to the hard model instead of pausing the run, and local output is capped at 8192 tokens |
-| 2026-12-19 | Phase 9b part 1: JS/TS track (`testeng js`, Jest + StrykerJS, tree-sitter, `samples/jscart`, node-runner sandbox image, ADR 0010). Live checks: fully local Ollama run, real PR bot on GitHub.com, BugsInPy in Docker. Eval fix: the check against the fixed version runs in the run's own sandbox, and only real failures count as bug-locking. Git repo published to GitHub |
+| 2026-12-19 | Phase 9a: integration-test writer (`--integration`, API `kind`, Action `tests` input). Finds functions that use a database, HTTP or other repo modules; gives tests a temp SQLite file or a fresh PostgreSQL database per test (run by the platform on an internal Docker network); HTTP faked with `monkeypatch`; `bookstore` sample with a planted bug. Docker sandbox, Ollama and Playwright verified live; a failed local-model call (timeout, repeat loop, broken JSON) now goes to the hard model instead of pausing the run, and local output is capped at 8192 tokens |
+| 2026-12-19 | Phase 9b part 1: JS/TS track (`testeng js`, Jest + StrykerJS, tree-sitter, `samples/jscart`, node-runner sandbox image). Live checks: fully local Ollama run, real PR bot on GitHub.com, BugsInPy in Docker. Eval fix: the check against the fixed version runs in the run's own sandbox, and only real failures count as bug-locking. Git repo published to GitHub |
 | 2026-12-19 | Fixes from the live integration runs: a failed local-model call goes to the hard model; a later round never imports a name twice; the integration writer is shown the repo's database setup code; the spec audit probes fixture-based calls with the flagged test's own setup (it found the `bookstore` bug live) |
+| 2026-12-19 | First CI run on GitHub found two bugs Docker Desktop and a local `.env` had hidden: on Linux the Docker sandbox now runs as the host user's uid (the runner's 1001 could not be written by uid 1000), and replaying recorded answers no longer needs a Gemini key. Design notes kept out of the public repo |

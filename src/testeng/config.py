@@ -1,6 +1,6 @@
 """Central settings. Every value can be overridden with an environment variable or a .env file.
 
-LLM tiers (see docs/adr/0004-llm-tiers-and-budget.md):
+LLM tiers:
   TESTENG_LLM_BULK  - writes and fixes tests. Default `ollama:qwen2.5-coder:7b` (local, free).
                       If Ollama is not reachable, bulk work falls back to the hard provider's fast model.
   TESTENG_LLM_HARD  - classifies ambiguous failures and takes over tests the bulk model failed on.

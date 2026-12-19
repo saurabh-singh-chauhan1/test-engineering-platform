@@ -1,6 +1,6 @@
 """AST mutation engine, scoped to one function.
 
-Why our own engine instead of mutmut (docs/adr/0003-own-mutation-engine.md): mutmut 3 needs fork() and so does not
+Why our own engine instead of mutmut: mutmut 3 needs fork() and so does not
 run on Windows, and it mutates whole files. Here mutants are generated only inside the target function, so a test
 can be judged on whether it catches bugs *in the code it was written for*, and each mutant runs only the tests that
 cover that function.

@@ -16,3 +16,6 @@ dashboard/dist/
 .stryker-tmp/
 reports/
 coverage/
+
+# Personal reference notes (ADRs, deploy guide, PDFs): kept local, not published
+docs/

@@ -1,8 +1,8 @@
 """The JS/TS pipeline: baseline -> rank -> per target: write -> static gates -> run -> triage -> fix loop -> spec audit
 -> determinism -> per-test coverage -> Stryker kill matrix -> set cover -> final full-suite check -> report.
 
-The gates are the Python pipeline's (ADR 0002), measured with Jest and StrykerJS instead of coverage.py and the own
-mutation engine (ADR 0010):
+The gates are the Python pipeline's, measured with Jest and StrykerJS instead of coverage.py and the own
+mutation engine:
   1. Runs        - the file compiles and loads; each test executes
   2. Passes      - or its failure is a verified code bug (quoted doc comment + reproduced), reported separately
   3. Deterministic - passes TESTENG_DETERMINISM_RUNS times with Jest's --randomize, different seeds
