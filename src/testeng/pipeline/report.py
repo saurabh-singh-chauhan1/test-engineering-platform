@@ -56,7 +56,9 @@ def render_report(run: dict, metrics: dict | None, targets: list[dict], tests: l
             lines += ["", f"### `{b['target_key']}` ({b['unit']}), confidence {b['confidence']:.0%}", "",
                       b["explanation"], "",
                       f"- **Spec says:** \"{b['spec_quote']}\"",
-                      f"- **Expected:** {b['expected']}", f"- **Actual:** {b['actual']}",
+                      # small local models often leave these empty; the failure line below still shows both values
+                      *[f"- **{label}:** {b[key]}" for label, key in (("Expected", "expected"), ("Actual", "actual"))
+                        if str(b.get(key) or "").strip()],
                       f"- **Failure:** `{b['failure'][:200]}`", "", "```python", b["repro_code"].rstrip(), "```"]
     if accepted:
         lines += ["", "## Accepted tests", "", "| Test | File | Adds |", "|---|---|---|"]

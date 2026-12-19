@@ -49,7 +49,12 @@ class LLMRouter:
         self.stats = CallStats()
 
     def describe(self) -> str:
-        bulk = self.bulk_provider.name if self.bulk_provider else f"{self.hard_provider.name} (fast model)"
+        if self.bulk_provider:
+            bulk = self.bulk_provider.name
+        elif self.hard_provider.cloud:   # cloud providers have a cheaper fast model for bulk work
+            bulk = f"{self.hard_provider.name} (fast model)"
+        else:                            # a local model does both tiers itself
+            bulk = self.hard_provider.name
         return f"bulk={bulk} · hard={self.hard_provider.name} · budget={self.budget} cloud calls"
 
     def call(self, tier: Tier, task: str, *, system: str, prompt: str, schema: type[T],
