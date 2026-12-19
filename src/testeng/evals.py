@@ -58,13 +58,27 @@ def load_cases(root: Path, only: list[str] | None = None) -> list[Path]:
     return [c for c in cases if not only or c.name in only]
 
 
-def run_tests_on(repo: Path, files: dict[str, str]) -> dict[str, str]:
-    """Run test files against a copy of `repo`; outcome per test function."""
+def run_tests_on(repo: Path, files: dict[str, str], sandbox=None) -> dict[str, str]:
+    """Run test files against a copy of `repo`; outcome per test function.
+
+    `sandbox`: the one the run used. Scoring a Docker run must also happen in Docker, with the image that holds the
+    repo's dependencies: third-party code (BugsInPy) never runs on the host, and a missing dependency must not make
+    a correct test look like it fails on the fixed version."""
+    sandbox = sandbox or LocalSandbox()
+    profile = profile_repo(repo)
+    ensure = getattr(sandbox, "ensure_image", None)
+    if ensure is not None:
+        ensure(profile.dependencies)
     ws = Workspace.create(repo, Path(tempfile.mkdtemp(prefix="testeng-eval-")) / "ws")
-    for rel, code in files.items():
-        ws.write(rel, code)
-    run = PytestRunner(LocalSandbox(), ws, profile_repo(repo)).run(list(files), label="eval")
-    shutil.rmtree(ws.root.parent, ignore_errors=True)
+    try:
+        for rel, code in files.items():
+            ws.write(rel, code)
+        run = PytestRunner(sandbox, ws, profile).run(list(files), label="eval")
+    finally:
+        drop = getattr(sandbox, "_drop", None)
+        if drop is not None:   # the warm container of this throwaway workspace
+            drop(ws.root)
+        shutil.rmtree(ws.root.parent, ignore_errors=True)
     return run.by_unit
 
 
@@ -85,6 +99,7 @@ def evaluate_case(case_dir: Path, make_platform: Callable[[Path], object]) -> Ca
         if close:
             close()
     res.seconds = round(time.monotonic() - start, 1)
+    sandbox = getattr(platform, "sandbox", None)
     store = platform.store
     run = store.get_run(run_id)
     res.cloud_calls = (run.get("llm") or {}).get("cloud_calls", 0)
@@ -97,22 +112,28 @@ def evaluate_case(case_dir: Path, make_platform: Callable[[Path], object]) -> Ca
             m.get("lines_total", 0)
         res.mutants_before, res.mutants_after, res.mutants_total = m.get("mutants_killed_before", 0), \
             m.get("mutants_killed_after", 0), m.get("mutants_total", 0)
-        # bug-locking: accepted tests that fail once the bug is fixed
+        # bug-locking: accepted tests that FAIL once the bug is fixed. An error (the file does not import, a fixture
+        # breaks) says nothing about the assertion, so it is noted, not counted.
         if t["file_code"]:
-            outcomes = run_tests_on(case_dir / "fixed", {t["test_path"]: t["file_code"]})
-            locking = [u for u, o in outcomes.items() if o in ("failed", "error")]
+            outcomes = run_tests_on(case_dir / "fixed", {t["test_path"]: t["file_code"]}, sandbox)
+            locking = [u for u, o in outcomes.items() if o == "failed"]
             res.bug_locking += len(locking)
             res.notes += [f"bug-locking test: {u}" for u in locking]
+            res.notes += [f"could not run on the fixed version ({o}): {u}" for u, o in outcomes.items()
+                          if o not in ("passed", "failed")]
     for b in store.bugs(run_id):
         rel = f"tests/test_repro_{b['unit']}.py"
-        on_buggy = run_tests_on(case_dir / "buggy", {rel: b["repro_code"]}).get(b["unit"])
-        on_fixed = run_tests_on(case_dir / "fixed", {rel: b["repro_code"]}).get(b["unit"])
+        on_buggy = run_tests_on(case_dir / "buggy", {rel: b["repro_code"]}, sandbox).get(b["unit"])
+        on_fixed = run_tests_on(case_dir / "fixed", {rel: b["repro_code"]}, sandbox).get(b["unit"])
         real = res.kind == "bug" and on_buggy in ("failed", "error") and on_fixed == "passed"
         res.true_reports += real
         res.false_reports += not real
         res.notes.append(f"bug report {b['unit']}: buggy={on_buggy} fixed={on_fixed} -> "
                          f"{'confirmed' if real else 'FALSE report'}")
     res.detected = res.true_reports > 0
+    close = getattr(sandbox, "close", None)
+    if close is not None:
+        close()
     return res
 
 
