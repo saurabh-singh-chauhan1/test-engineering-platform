@@ -1,0 +1,69 @@
+name: "Test Engineering Platform"
+description: "Generate tests for the functions a pull request changes; keep only tests that pass reliably, add coverage
+  and catch injected bugs; comment the coverage and mutation-score change on the PR."
+branding: {icon: "check-square", color: "green"}
+
+inputs:
+  mode:
+    description: "changed-files (functions changed by the PR) or top (the riskiest functions)"
+    default: "changed-files"
+  top:
+    description: "Number of targets when mode is top"
+    default: "5"
+  tests:
+    description: "unit, or integration (functions that use a database, HTTP or other modules; PostgreSQL via Docker)"
+    default: "unit"
+  comment:
+    description: "Post the results as a PR comment"
+    default: "true"
+  gemini-api-key:
+    description: "Gemini API key (store it as a repository secret)"
+    required: true
+  github-token:
+    description: "Token for the PR comment"
+    default: ${{ github.token }}
+
+outputs:
+  run-id:
+    description: "The run id (reports are uploaded as the testeng-run artifact)"
+    value: ${{ steps.run.outputs.run_id }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+    - name: Install testeng
+      shell: bash
+      run: uv tool install "${{ github.action_path }}/.."
+    - name: Generate and gate tests
+      id: run
+      shell: bash
+      env:
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        TESTENG_DATA_DIR: ${{ runner.temp }}/testeng
+        TESTENG_SANDBOX: docker
+      run: |
+        docker build -q -t testeng-runner:py312 "${{ github.action_path }}/../sandbox-images/python-runner"
+        if [ "${{ inputs.mode }}" = "changed-files" ] && [ -n "${{ github.base_ref }}" ]; then
+          git fetch --no-tags --depth=200 origin "${{ github.base_ref }}"
+          args="--changed origin/${{ github.base_ref }}"
+        else
+          args="--top ${{ inputs.top }}"
+        fi
+        if [ "${{ inputs.tests }}" = "integration" ]; then args="$args --integration"; fi
+        testeng run . $args | tee "$RUNNER_TEMP/testeng.log"
+        run_id=$(grep -oE 'Run r[0-9]{6}-[0-9]{4}-[0-9a-f]{6}' "$RUNNER_TEMP/testeng.log" | head -1 | cut -d' ' -f2)
+        echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+    - name: Upload report and accepted tests
+      if: always() && steps.run.outputs.run_id != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: testeng-run
+        path: ${{ runner.temp }}/testeng/runs/${{ steps.run.outputs.run_id }}/
+    - name: Comment on the PR
+      if: inputs.comment == 'true' && github.event_name == 'pull_request' && steps.run.outputs.run_id != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        TESTENG_DATA_DIR: ${{ runner.temp }}/testeng
+      run: testeng comment "${{ steps.run.outputs.run_id }}" --repo "${{ github.repository }}" --pr "${{ github.event.pull_request.number }}"

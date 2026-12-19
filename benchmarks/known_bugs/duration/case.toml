@@ -1,0 +1,3 @@
+target = "parse_duration"
+kind = "bug"
+description = "minutes are counted as hours"

@@ -1,0 +1,1 @@
+{"failures":[{"test":"test_percent_change_old_zero","verdict":"code_bug","reasoning":"The function docstring explicitly states that it raises a ValueError when old is 0, but the implementation returns 0.0 instead.","spec_quote":"Raises ValueError when old is 0.","expected":"Raises ValueError","actual":"Returns 0.0","confidence":0.99}]}

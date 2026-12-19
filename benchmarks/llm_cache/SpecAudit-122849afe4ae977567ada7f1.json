@@ -1,0 +1,1 @@
+{"contradictions":[{"test":"test_chunked_valid","call":"chunked([1, 2, 3, 4, 5], 2)","asserted":"[[1, 2], [3, 4]]","spec_expected":"[[1, 2], [3, 4], [5]]","raises":false,"spec_quote":"the last list may be shorter."}]}

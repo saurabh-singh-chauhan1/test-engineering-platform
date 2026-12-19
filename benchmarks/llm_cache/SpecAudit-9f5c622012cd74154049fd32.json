@@ -1,0 +1,1 @@
+{"contradictions":[{"test":"test_is_leap_year_known_values[divisible_by_4_leap]","call":"is_leap_year(2004)","asserted":"True","spec_expected":"False","raises":false,"spec_quote":"Gregorian leap year: divisible by 4, except century years, which must be divisible by 400."}]}

@@ -1,0 +1,92 @@
+# Full platform: API (+ dashboard), arq workers, Postgres, Redis. Sandboxes are sibling containers started by the
+# workers through the Docker socket; each mounts only its own run folder from the shared `testeng-data` volume.
+#
+#   copy .env.example .env      # GEMINI_API_KEY, TESTENG_SECRET (32+ chars), optional GitHub settings
+#   docker build -t testeng-runner:py312 sandbox-images/python-runner
+#   docker compose up --build -d
+#   docker compose exec api testeng admin create-user you --role admin
+#   docker compose exec api testeng admin create-key you
+#   open http://localhost:8000 (dashboard) or http://localhost:8000/docs (API)
+name: testeng
+
+x-platform: &platform
+  build: .
+  image: testeng-platform:latest
+  env_file:
+    - path: .env
+      required: false
+  environment: &platform-env
+    TESTENG_DB_URL: postgresql+psycopg://testeng:${POSTGRES_PASSWORD:-testeng}@postgres:5432/testeng
+    TESTENG_QUEUE: arq
+    TESTENG_REDIS_URL: redis://redis:6379
+    TESTENG_SANDBOX: docker
+    TESTENG_DOCKER_VOLUME: testeng-data
+    TESTENG_DATA_DIR: /data
+    TESTENG_SECRET: ${TESTENG_SECRET:?set TESTENG_SECRET (32+ characters) in .env}
+    TESTENG_CORS_ORIGINS: ${TESTENG_CORS_ORIGINS:-http://localhost:5173}
+  volumes:
+    - testeng-data:/data
+    - ./samples:/samples:ro
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: testeng
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-testeng}
+      POSTGRES_DB: testeng
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testeng"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *platform
+    command: ["testeng", "db", "upgrade"]
+    restart: "no"
+    healthcheck: {disable: true}
+
+  api:
+    <<: *platform
+    command: ["testeng", "api", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker:
+    <<: *platform
+    command: ["testeng", "worker"]
+    healthcheck:
+      test: ["CMD", "arq", "--check", "testeng.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+    volumes:
+      - testeng-data:/data
+      - ./samples:/samples:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    deploy:
+      replicas: ${TESTENG_WORKERS:-1}
+
+volumes:
+  pgdata:
+  redisdata:
+  testeng-data:
+    name: testeng-data

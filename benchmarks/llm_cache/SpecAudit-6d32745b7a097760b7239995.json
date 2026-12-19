@@ -1,0 +1,1 @@
+{"contradictions":[{"test":"test_clamp_values","call":"clamp(15.0, 0.0, 10.0)","asserted":"0.0","spec_expected":"10.0","raises":false,"spec_quote":"hi if x is above hi"}]}

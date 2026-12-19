@@ -1,0 +1,3 @@
+target = "chunked"
+kind = "bug"
+description = "the last, shorter chunk is dropped"

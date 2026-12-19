@@ -1,0 +1,7 @@
+[project]
+name = "duration-pkg"
+version = "0.1.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

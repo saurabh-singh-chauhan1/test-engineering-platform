@@ -1,0 +1,1 @@
+{"contradictions":[{"test":"test_percent_change_identity","call":"percent_change(0.0, 0.0)","asserted":"0.0","spec_expected":"ValueError","raises":true,"spec_quote":"Raises ValueError when old is 0."}]}

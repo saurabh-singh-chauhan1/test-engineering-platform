@@ -1,0 +1,80 @@
+[project]
+name = "testeng"
+version = "0.3.0"
+description = "Autonomous Test Engineering Platform: writes tests for risky, untested code and keeps only the ones that run reliably, add coverage and catch injected bugs"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # pipeline and LLMs
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-sqlite>=3.1.3",
+    "google-genai>=3.7.0",
+    "httpx>=0.28",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    # storage
+    "sqlalchemy>=2.0.40",
+    # test tooling used inside the local sandbox (the Docker image installs its own copy)
+    "pytest>=9.2.0",
+    "coverage>=7.10",
+    "hypothesis>=6.140",
+    "ruff>=0.14",
+    # CLI
+    "typer>=0.29.3",
+    "rich>=14.0",
+    "tree-sitter>=0.25",
+    "tree-sitter-python>=0.25",
+    "rank-bm25>=0.2.2",
+    "fastembed>=0.7",
+    "fastapi>=0.120",
+    "uvicorn[standard]>=0.38",
+    "arq>=0.26",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.16",
+    "pyjwt[crypto]>=2.10",
+    "langgraph-checkpoint-postgres>=3.0",
+    "playwright>=1.55",
+    "pytest-playwright>=0.7",
+    "opentelemetry-api>=1.37",
+    "opentelemetry-sdk>=1.37",
+    "opentelemetry-exporter-otlp-proto-http>=1.37",
+    "prometheus-client>=0.22",
+]
+
+[project.optional-dependencies]
+claude = ["anthropic>=2.17.0"]
+
+[project.scripts]
+testeng = "testeng.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "testeng"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+markers = ["slow: runs real pytest subprocesses against the sample repo",
+           "docker: needs the Docker daemon and the testeng-runner image (skipped otherwise)"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["samples", "benchmarks/known_bugs", "dashboard"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/testeng/cli.py" = ["B008"]  # typer.Option in defaults is Typer's documented style
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "python-multipart>=0.0.20",
+]

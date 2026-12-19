@@ -1,0 +1,3 @@
+target = "percent_change"
+kind = "bug"
+description = "returns 0.0 instead of raising for old == 0"

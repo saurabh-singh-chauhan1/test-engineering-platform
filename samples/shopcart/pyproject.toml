@@ -1,0 +1,9 @@
+[project]
+name = "shopcart"
+version = "0.1.0"
+description = "Sample target repo for the Test Engineering Platform: a small shopping-cart library with partial tests and a planted bug"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

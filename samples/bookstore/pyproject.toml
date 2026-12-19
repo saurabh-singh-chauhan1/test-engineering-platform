@@ -1,0 +1,9 @@
+[project]
+name = "bookstore"
+version = "0.1.0"
+description = "Sample target repo for integration tests: SQLite storage, an HTTP rate service and a checkout that uses both, with a planted bug"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

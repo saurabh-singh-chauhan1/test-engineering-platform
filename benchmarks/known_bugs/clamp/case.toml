@@ -1,0 +1,3 @@
+target = "clamp"
+kind = "bug"
+description = "values above hi are clamped to lo"
