@@ -5,7 +5,7 @@ A platform that finds untested and risky code in a repository, writes unit and e
 > **Status:** ✅ Phases 1-8 built: CLI, gates, mutation testing, code RAG, flaky detective, platform (API, Postgres,
 > Redis workers, Docker sandboxes), GitHub integration, React dashboard, Playwright E2E + healing, evals and
 > observability. Phase 9: the integration-test writer and a JS/TS track (Jest + StrykerJS, CLI) are built;
-> JS/TS in the platform and Java are next. 143 tests.
+> JS/TS in the platform and Java are next. 144 tests.
 > See the [Roadmap](#-roadmap).
 
 ---
@@ -212,7 +212,7 @@ Implemented as a **LangGraph** state machine checkpointed after every node (SQLi
 | **Security** | Sandboxed untrusted code (network-less, capability-free containers, per-run volume subpaths), secret stripping, HMAC webhooks, prompt-injection defence (repo content is fenced data; model claims are verified in code) |
 | **DevOps** | Docker Compose, multi-job GitHub Actions CI, a published GitHub Action, migrations as a deploy step |
 | **Observability** | OpenTelemetry traces with GenAI attributes (Langfuse-ready), Prometheus metrics, JSON logs with trace ids |
-| **Quality of the platform itself** | 143 tests, eval gate in CI, dogfooded mutation report |
+| **Quality of the platform itself** | 144 tests, eval gate in CI, dogfooded mutation report |
 
 ---
 
@@ -303,7 +303,7 @@ test-engineering-platform/
 ├── samples/                        # shopcart (planted bug), bookstore (integration: SQLite + HTTP, planted bug),
 │                                   # flakylab (one flaky test per cause), todo_web (E2E app), jscart (TypeScript, planted bug)
 ├── benchmarks/                     # known-bug cases (generated), BugsInPy converter
-└── tests/                          # 143 tests
+└── tests/                          # 144 tests
 ```
 
 ---
@@ -420,7 +420,7 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 ---
 
 ## ✅ What has been verified
-- **Offline, in tests (143):** the full pipeline with an adversarial scripted LLM, in the local **and** the Docker sandbox; pause on budget and resume; flaky detection on a sample with one flaky test per cause; the REST API with a real run through the job queue; job retry/reschedule/dead-letter semantics; webhooks, PR bot and GitHub App auth against a faked GitHub; GitHub OAuth; Playwright exploration, E2E generation and healing in a real browser; the eval harness against ground truth; tracing and metrics.
+- **Offline, in tests (144):** the full pipeline with an adversarial scripted LLM, in the local **and** the Docker sandbox; pause on budget and resume; flaky detection on a sample with one flaky test per cause; the REST API with a real run through the job queue; job retry/reschedule/dead-letter semantics; webhooks, PR bot and GitHub App auth against a faked GitHub; GitHub OAuth; Playwright exploration, E2E generation and healing in a real browser; the eval harness against ground truth; tracing and metrics.
 - **Live with Docker Compose:** Postgres + Redis + API + arq worker; a flaky scan through the queue with sibling sandbox containers on volume subpaths (correct verdicts, polluter found); a pipeline run whose baseline and risk ranking ran in the Docker sandbox with checkpoints in Postgres, pausing cleanly without an API key; an in-place migration of the live database; the dashboard served by the API, signed in with an API key.
 - **Also checked:** the Ollama adapter against a fake Ollama server (structured output, missing model, server down) and the router's fallback when Ollama is unreachable; the CI workflow, the Action and the Compose file validated structurally (this found and fixed a `hashFiles()` in a job-level `if`, which GitHub rejects); the BugsInPy converter on three real PySnooper bugs (it found the changed function of each; this also fixed a Windows-only shell pipeline).
 - **Live with Gemini (free tier):** two targets of the sample repo, coverage 26.3% -> 49.7% and mutation score 0% -> 100%, 4 tests accepted. That first live run exposed a real weakness: the model wrote `(10, 0)` for `bulk_discount_percent`, copying the code instead of the docstring, and the test was accepted, locking the planted bug in. The spec audit was added in response; on the re-run the live model flagged the case, the probe confirmed the violation, the planted bug was reported with the docstring quoted, and the contradicting cases were dropped (mutation score 95%: the one survivor is the bug's own fix, `> 10` -> `>= 10`). The same run also found and fixed two migration bugs (adopting a database made before migrations; an empty `alembic_version` left by a crashed SQLite upgrade).
@@ -431,6 +431,7 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 - **Live on BugsInPy (PySnooper 1-3, Docker sandbox, Ollama + Gemini):** 0 of 3 bugs detected, 0 false reports, 8 tests accepted, +57 points line coverage and +62 points mutation score on the target functions. None of the three functions has a docstring, so no bug can be backed by a quoted spec, which is by design. The run exposed an eval-harness bug, now fixed: it scored accepted tests against the fixed version on the host with the platform's own Python. That ran third-party code outside the sandbox, and a missing dependency (`future`) made a correct test count as bug-locking. Re-scored in Docker from the recorded answers (0 API calls), bug-locking is 0.
 - **JS/TS track, offline (tests):** on `samples/jscart` with an adversarial scripted LLM, in the local and the Docker sandbox: planted bug reported with its doc quote, bug-locking test dropped by the audit probe, order-dependent pair rejected as flaky, `Math.random` stopped by the policy, misspelt name fixed, duplicate rejected as redundant, StrykerJS kills 9 -> 17 of 19.
 - **JS/TS track, live with a local model only (Ollama `qwen2.5-coder:7b`, 21 local calls, 0 cloud):** 3 targets of `samples/jscart`, 10 tests accepted, all passing with the full suite. StrykerJS kills 0 -> 18 of 19 (`shippingCents`), 0 -> 4 of 14 (`truncate`), 9 -> 17 of 19 (`bulkDiscountPercent`); statement lines 7 of 7, 3 of 5 and 7 of 7 covered. No accepted test locks the planted bug in, but the bug was not reported either: the 7B model called it a code bug twice without the required spec quote, so the claim was discarded. That is by design: no quote, no report. With Gemini as the hard model the quote is normally given.
+- **Integration tests, live (`samples/bookstore`, Docker sandbox, Ollama + Gemini):** `reserve` and `checkout` (SQLite, calls to other modules, an HTTP rate service): coverage 8.3% -> 75.0%, mutation score 0% -> 89%, 8 tests accepted, the planted bug in `reserve` reported with the docstring quoted, and the one test that locked it in dropped. The only surviving `reserve` mutant is the bug's own fix (`<=` -> `<`). Getting there fixed four issues the live runs exposed: a failed local-model call (a timeout, Ollama's "token repeat limit", broken JSON) paused the whole run, and now goes to the hard model; a later round imported a name the file already imported, so ruff (F811) rejected every new test; tests opened a raw `sqlite3` connection without the repo's row factory, and now the writer is shown the repo's own setup code (`bookstore.db.connect`); and the spec audit could not check a call that needs a fixture (`reserve(conn, ...)`), so a bug-locking test passed, and now the probe is the flagged test itself with only the contradicting check swapped for the documented one.
 - **Not yet verified:** a real GitHub App and OAuth app (they must be registered on github.com by the owner), webhooks delivered by GitHub.com (needs a public URL), and Java.
 
 ---
@@ -471,3 +472,4 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 | 2026-12-19 | Review fixes: each git URL run gets its own fresh clone (no shared folder for same-name repos, no stale or racing checkouts); links pointing outside a repo are never followed; `runs.trigger`/`stage` widened for long user names on Postgres; revoking keys also ends JWT sessions; one run per PR head commit, atomically; run ids carry the year |
 | 2026-12-19 | Phase 9a: integration-test writer (`--integration`, API `kind`, Action `tests` input). Finds functions that use a database, HTTP or other repo modules; gives tests a temp SQLite file or a fresh PostgreSQL database per test (run by the platform on an internal Docker network); HTTP faked with `monkeypatch`; `bookstore` sample with a planted bug; ADR 0009. Docker sandbox, Ollama and Playwright verified live; a failed local-model call (timeout, repeat loop, broken JSON) now goes to the hard model instead of pausing the run, and local output is capped at 8192 tokens |
 | 2026-12-19 | Phase 9b part 1: JS/TS track (`testeng js`, Jest + StrykerJS, tree-sitter, `samples/jscart`, node-runner sandbox image, ADR 0010). Live checks: fully local Ollama run, real PR bot on GitHub.com, BugsInPy in Docker. Eval fix: the check against the fixed version runs in the run's own sandbox, and only real failures count as bug-locking. Git repo published to GitHub |
+| 2026-12-19 | Fixes from the live integration runs: a failed local-model call goes to the hard model; a later round never imports a name twice; the integration writer is shown the repo's database setup code; the spec audit probes fixture-based calls with the flagged test's own setup (it found the `bookstore` bug live) |

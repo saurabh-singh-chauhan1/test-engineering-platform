@@ -37,6 +37,27 @@ def test_signals_find_databases_http_and_other_modules():
     assert describe(s["checkout"]) == "database (sqlite), calls bookstore.catalog, bookstore.rates"
 
 
+def test_writer_is_told_to_build_the_database_with_the_repos_own_setup_code():
+    """Live run: tests made a raw sqlite3 connection without the repo's row factory and failed 3 times over."""
+    from testeng.agents.context import build_context
+    from testeng.domain.models import Target
+
+    p = profile_repo(BOOKSTORE)
+    mods = {module_name(f, p.source_roots) for f in p.source_files} - {None}
+    fn = next(f for f in all_functions(p) if f.qualname == "reserve")
+    src = (p.root / fn.file).read_text()
+    target = Target(function=fn, risk=1.0, churn=0, lines_total=5, lines_covered=0,
+                    signals=integration_signals(src, fn, mods))
+    sources = {f: (p.root / f).read_text() for f in p.source_files}
+    ctx = build_context(target, module_source=src, repo_sources=sources, test_sources={}, test_path="t.py",
+                        uncovered=set(), mutants=[], kind="integration")
+    assert any("`connect` (`from bookstore.db import connect`)" in r for r in ctx.resources)
+    assert "def connect(path: str)" in ctx.helpers[0] and "row_factory" in ctx.helpers[0]
+    unit = build_context(target, module_source=src, repo_sources=sources, test_sources={}, test_path="t.py",
+                         uncovered=set(), mutants=[])
+    assert not unit.resources and not any("def connect" in h for h in unit.helpers)
+
+
 def test_signals_resolve_imports(tmp_path):
     pkg = tmp_path / "src" / "app"
     (pkg / "sub").mkdir(parents=True)

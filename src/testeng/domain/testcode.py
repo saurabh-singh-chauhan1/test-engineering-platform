@@ -8,6 +8,7 @@ output is merged back unit by unit, and a fix that weakens a test is refused (se
 from __future__ import annotations
 
 import ast
+import builtins
 import re
 from dataclasses import dataclass, field
 
@@ -265,6 +266,23 @@ def _defined(code: str) -> tuple[set[str], bool]:
     return set(), False
 
 
+def _only_new_imports(text: str, taken: set[str]) -> str | None:
+    """An import statement reduced to the names it adds beyond `taken`; None when it adds nothing."""
+    try:
+        node = ast.parse(text).body[0]
+    except (SyntaxError, IndexError):
+        return text
+    if not isinstance(node, ast.Import | ast.ImportFrom):
+        return text
+    keep = [a for a in node.names if (a.asname or a.name).split(".")[0] not in taken or a.name == "*"]
+    if not keep:
+        return None
+    if len(keep) == len(node.names):
+        return text
+    node.names = keep
+    return ast.unparse(node)
+
+
 def append_round(accepted: TestFile | None, new: TestFile) -> tuple[str, list[str]]:
     """Add a later round's new tests to the accepted file without disturbing the accepted tests.
 
@@ -281,12 +299,23 @@ def append_round(accepted: TestFile | None, new: TestFile) -> tuple[str, list[st
     names: set[str] = set()
     for h in header:
         names |= _defined(h)[0]
+    imports_end = max((i + 1 for i, h in enumerate(header) if _defined(h)[1]), default=0)
     for s, e in new.header:
         text = "\n".join(n_lines[s - 1:e])
         if text.strip() in texts:
             continue
         defined, is_import = _defined(text)
-        if not is_import and defined & names:
+        if is_import:
+            # `from m import a, b` when `a` is already imported: add only `b` (a second `a` fails lint as F811)
+            text = _only_new_imports(text, names)
+            if text is None:
+                continue
+            defined = _defined(text)[0]
+            header.insert(imports_end, text)   # with the other imports, not after the fixtures
+            imports_end += 1
+            names |= defined
+            continue
+        if defined & names:
             notes.append(f"kept the accepted definition of {', '.join(sorted(defined & names))}")
             continue
         header.append(text)
@@ -418,3 +447,74 @@ def drop_param_rows(code: str, unit: str, drop: set[int]) -> str | None:
     after = lines[seg_end[0] - 1][seg_end[1]:]
     rest = "\n".join(lines[seg_end[0]:])
     return f"{before}{new_dec}{after}\n{rest}".lstrip("\n") + ("\n" if code.endswith("\n") else "")
+
+
+# --------------------------------------------------------------------------- spec probes built from a passing test
+def _is_call(node: ast.AST | None, want: str) -> bool:
+    return isinstance(node, ast.Call) and ast.dump(node) == want
+
+
+def _holds_call(stmt: ast.stmt, want: str) -> bool:
+    """`stmt` makes the call directly: `call`, `x = call`, `assert call == ...`, or `with pytest.raises(...): call`."""
+    if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign):
+        return _is_call(stmt.value, want)
+    if isinstance(stmt, ast.Assert):
+        test = stmt.test
+        return _is_call(test, want) or (isinstance(test, ast.Compare) and _is_call(test.left, want))
+    if isinstance(stmt, ast.With) and len(stmt.body) == 1:
+        raises = all(isinstance(i.context_expr, ast.Call) and ast.unparse(i.context_expr.func).endswith("raises")
+                     for i in stmt.items)
+        return raises and _holds_call(stmt.body[0], want)
+    return False
+
+
+def spec_probe_from_test(test: TestFile, unit: str, func: str, call: str, expected: str,
+                         raises: bool) -> str | None:
+    """A probe for a spec contradiction whose call needs the test's own setup (fixtures, a connection, objects).
+
+    The probe is the passing test itself, cut at the statement that makes `call` and with that statement replaced by
+    the documented expectation: `assert call == expected`, or `with pytest.raises(expected): call`. Everything
+    before that statement already ran green, so a failing probe means the call itself breaks the documentation.
+    Only literal expectations and exception names the file already imports are accepted; the call must appear
+    verbatim in the test. Returns a standalone file (the test file's header + `test_spec_probe`), or None.
+    """
+    if unit not in test.units:
+        return None
+    try:
+        wanted = ast.parse(call.strip(), mode="eval").body
+        fn = ast.parse(test.units[unit].code).body[0]
+    except (SyntaxError, IndexError):
+        return None
+    if not isinstance(wanted, ast.Call) or ast.unparse(wanted.func).split(".")[-1] != func \
+            or not isinstance(fn, ast.FunctionDef) \
+            or any("parametrize" in ast.unparse(d) for d in fn.decorator_list):
+        return None
+    want = ast.dump(wanted)
+    index = next((i for i, stmt in enumerate(fn.body) if _holds_call(stmt, want)), None)
+    if index is None:
+        return None
+    header = test.header_code()
+    if raises:
+        name = expected.strip()
+        known = {n for stmt in _safe_body(header) for n in _defined(ast.unparse(stmt))[0]}
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", name) or \
+                not (name.split(".")[0] in known or hasattr(builtins, name)):
+            return None   # an exception the file cannot name would fail the probe for the wrong reason
+        check = f"with pytest.raises({name}):\n    {ast.unparse(wanted)}"
+    else:
+        try:
+            value = ast.literal_eval(expected.strip())
+        except (ValueError, SyntaxError):
+            return None
+        check = f"assert {ast.unparse(wanted)} == {value!r}"
+    fn.body = fn.body[:index] + ast.parse(check).body
+    fn.name = "test_spec_probe"
+    prefix = "import pytest\n" if raises and not re.search(r"^import pytest$", header, re.M) else ""
+    return f"{prefix}{header}\n\n\n{ast.unparse(fn)}\n"
+
+
+def _safe_body(code: str) -> list[ast.stmt]:
+    try:
+        return ast.parse(code).body
+    except SyntaxError:
+        return []

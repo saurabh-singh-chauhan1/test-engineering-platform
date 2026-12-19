@@ -123,3 +123,40 @@ def describe(signals: list[str]) -> str:
     if mods:
         parts.append("calls " + ", ".join(mods))
     return ", ".join(parts)
+
+
+# calls that open a database or create its schema: a repo function making one is the repo's own setup code
+SETUP_CALLS = {"connect", "create_engine", "create_async_engine", "create_all", "executescript", "create_pool"}
+
+
+def is_database(signals: list[str]) -> bool:
+    return any(s in DB_MODULES.values() or s == "database" for s in signals)
+
+
+def setup_helpers(repo_sources: dict[str, str], module_of) -> list[tuple[str, str, str]]:
+    """Top-level repo functions that open a database connection or create the schema, as (module, name, source).
+
+    Integration tests should set up the database through these: they create the tables and set the connection
+    options (row factory, foreign keys, ...) the code relies on, which a raw `sqlite3.connect` in a test misses.
+    `module_of(path)` gives a file's import path, or None.
+    """
+    found = []
+    for path, src in sorted(repo_sources.items()):
+        mod = module_of(path)
+        if not mod:
+            continue
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or node.name.startswith("_"):
+                continue
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call):
+                    dotted = _dotted(sub.func) or ""
+                    last, root = dotted.rsplit(".", 1)[-1], dotted.split(".", 1)[0]
+                    if last in SETUP_CALLS and (root in DB_MODULES or last != "connect"):
+                        found.append((mod, node.name, ast.get_source_segment(src, node) or ""))
+                        break
+    return found

@@ -14,6 +14,8 @@ import textwrap
 from dataclasses import dataclass, field
 
 from ..analysis.functions import callers_of, class_outline, module_header, source_of
+from ..analysis.integration import is_database, setup_helpers
+from ..analysis.repo import module_name
 from ..domain.models import Mutant, Target
 from ..rag import Retrieved
 
@@ -113,10 +115,16 @@ def _collaborators(repo_sources: dict[str, str], called: set[str], own_file: str
     return out[:limit]
 
 
-def resources_for(signals: list[str], services: dict[str, str]) -> list[str]:
-    """What an integration test may use, told to the writer."""
+def resources_for(signals: list[str], services: dict[str, str],
+                  setup: list[tuple[str, str, str]] | None = None) -> list[str]:
+    """What an integration test may use, told to the writer. `setup`: the repo's database setup helpers."""
     out = ["`testeng_sqlite_path` / `testeng_sqlite_url` fixtures: a fresh SQLite database file per test "
            "(path, or SQLAlchemy URL). Create the schema with the repo's own setup code."]
+    if setup:
+        calls = ", ".join(f"`{name}` (`from {mod} import {name}`)" for mod, name, _ in setup[:3])
+        out.append(f"Open and set up the database ONLY through the repo's own setup code: {calls}; its source is "
+                   "under HELPERS. It creates the tables and sets the connection options the code relies on: do not "
+                   "open a raw connection or write your own CREATE TABLE.")
     if "TESTENG_POSTGRES_DSN" in services:
         out.append("`testeng_postgres_dsn` fixture: DSN (postgresql://user:password@host:port/name) of a fresh, empty "
                    "PostgreSQL database per test, dropped afterwards. For SQLAlchemy use "
@@ -161,6 +169,10 @@ def build_context(target: Target, *, module_source: str, repo_sources: dict[str,
     helpers = _helper_summaries(module_source, called, fn.name)
     collaborators = _collaborators(repo_sources, _referenced_names(plain), fn.file, limit=6) \
         if kind == "integration" else []  # the code it works with in other modules: tests exercise it for real
+    setup = setup_helpers(repo_sources, _module_of(fn.file, fn.module)) \
+        if kind == "integration" and is_database(target.signals) else []
+    if setup:  # how to build the database the code expects comes first
+        collaborators = [f"# {mod}\n{_cap(src)}" for mod, _, src in setup[:2]] + collaborators
     if collaborators:
         helpers = _unique(collaborators + helpers)[:6]
     callers = callers_of(fn.name, repo_sources, limit=2)
@@ -194,8 +206,18 @@ def build_context(target: Target, *, module_source: str, repo_sources: dict[str,
         bug_history=bugs,
         docs=docs,
         kind=kind,
-        resources=resources_for(target.signals, services or {}) if kind == "integration" else [],
+        resources=resources_for(target.signals, services or {}, setup) if kind == "integration" else [],
     )
+
+
+def _module_of(file: str, module: str):
+    """`path -> import path` for the repo's other files, from the target's own file and module."""
+    stem = module.replace(".", "/")
+    for suffix in (f"{stem}.py", f"{stem}/__init__.py"):
+        if file == suffix or file.endswith("/" + suffix):
+            root = file[: -len(suffix)].rstrip("/") or "."
+            return lambda path: module_name(path, [root])
+    return lambda path: None
 
 
 def _unique(chunks: list[str]) -> list[str]:

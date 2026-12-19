@@ -167,6 +167,45 @@ def test_integration_run_on_the_bookstore(tmp_path):
     assert "Tests:** integration" in (p.run_dir(run_id) / "report.md").read_text()
 
 
+def test_spec_audit_catches_a_bug_locking_integration_test(tmp_path):
+    """Live run: a passing test expected OutOfStock for `reserve(conn, isbn, <all copies>)`. Its call needs the
+    test's own connection, so no probe could be built from literals and the audit claim was dropped. Now the probe
+    is the test itself with the documented check swapped in: it fails, the bug is reported, the case removed."""
+    locking = RESERVE_TESTS.replace(
+        '    assert reserve(conn, "111", 3) == 0\n',
+        '    with pytest.raises(OutOfStock):\n        reserve(conn, "111", 3)\n')
+    without = locking.split("def test_reserve_last_copies", 1)[0].rstrip() + "\n\n\n" + \
+        "def test_reserve_rejects_bad_requests" + locking.split("def test_reserve_rejects_bad_requests", 1)[1]
+    audits = []
+
+    def answer(schema: str, system: str, prompt: str) -> dict:
+        if schema == "GeneratedTests":
+            return {"code": locking if "TARGET: `reserve`" in prompt else CHECKOUT_TESTS}
+        if schema == "SpecAudit":
+            audits.append(prompt)
+            if len(audits) > 1 or "test_reserve_last_copies" not in prompt:
+                return {"contradictions": []}
+            return {"contradictions": [{"test": "test_reserve_last_copies", "call": 'reserve(conn, "111", 3)',
+                                        "asserted": "raises OutOfStock", "spec_expected": "0", "raises": False,
+                                        "spec_quote": LAST_COPIES}]}
+        if schema == "FixedTests":
+            return {"code": without}
+        return respond(schema, system, prompt)
+
+    cfg = Settings(data_dir=tmp_path / "data", llm_bulk="scripted", llm_hard="scripted", max_attempts=3,
+                   max_rounds=1, determinism_runs=3, max_mutants=20, cache_enabled=False, rag="bm25")
+    p = Platform(cfg, router=LLMRouter(Provider("scripted", ScriptedLLM(answer), cloud=False), None, budget=50),
+                 sandbox=LocalSandbox(), store=Store(cfg.database_url))
+    run_id = p.start_run(str(BOOKSTORE), only=["reserve"], kind="integration")
+    assert p.execute(run_id)["status"] == "done"
+    bugs = p.store.bugs(run_id)
+    assert len(bugs) == 1 and bugs[0]["spec_quote"] == LAST_COPIES
+    assert "def _shop(path)" in bugs[0]["repro_code"]                     # the probe kept the test's own setup
+    tests = {t["name"]: t["status"] for t in p.store.tests(run_id)}
+    assert tests.get("test_reserve_last_copies") != "accepted"           # the bug-locking test is not kept
+    assert tests["test_reserve_takes_copies_out_of_stock"] == "accepted"
+
+
 # ------------------------------------------------------------------------------------------------ real PostgreSQL
 PG_TESTS = '''import socket
 

@@ -46,6 +46,7 @@ from ..domain.testcode import (
     expectations,
     merge_fix,
     parse_test_file,
+    spec_probe_from_test,
     stabilise_hypothesis,
     unit_at_line,
     unit_repro,
@@ -131,6 +132,12 @@ def test_path_for(cfg: Settings, target: Target, kind: str = "unit") -> str:
     name = re.sub(r"\W+", "_", fn.qualname).strip("_").lower()
     folder = cfg.generated_dir.rstrip("/") + ("/integration" if kind == "integration" else "")
     return f"{folder}/test_{stem}_{name}.py"
+
+
+def _outcome(asserted: str) -> str:
+    """`raises X` stays as it is; a value reads `returns <value>`."""
+    text = asserted.strip()
+    return text if text.startswith("raises") else f"returns {text}"
 
 
 class TargetProcessor:
@@ -522,9 +529,12 @@ class TargetProcessor:
             if name not in passing or not verify_quote(c.spec_quote, sources):
                 continue
             probe = self._probe(fn.name, c)
-            if probe is None:
-                continue
-            probe_code = f"{ctx.import_line}\n" + ("import pytest\n" if c.raises else "") + f"\n\n{probe}"
+            if probe is not None:
+                probe_code = f"{ctx.import_line}\n" + ("import pytest\n" if c.raises else "") + f"\n\n{probe}"
+            else:  # the call needs the test's own setup (a fixture, a connection): probe with the test itself
+                probe_code = spec_probe_from_test(tf, name, fn.name, c.call, c.spec_expected, c.raises)
+                if probe_code is None:
+                    continue
             probe_rel = test_rel.replace(".py", "_spec_probe.py")
             self.ws.write(probe_rel, probe_code)
             run = self.runner.run([probe_rel], guard=True, label="spec-probe")
@@ -534,8 +544,8 @@ class TargetProcessor:
             failure = next((r.message for r in run.results if r.outcome in ("failed", "error")), "")
             if not any(c.call in b.repro_code for b in rd.bugs):
                 rd.bugs.append(SuspectedBug(target=ctx.target.key, unit="test_spec_probe", repro_code=probe_code,
-                                            explanation=f"{c.call} returns {c.asserted}; the documentation implies "
-                                                        f"{c.spec_expected}.", spec_quote=c.spec_quote,
+                                            explanation=f"{c.call} {_outcome(c.asserted)}; the documentation "
+                                                        f"implies {c.spec_expected}.", spec_quote=c.spec_quote,
                                             expected=c.spec_expected, actual=c.asserted, confidence=0.9,
                                             failure=failure[:500]))
                 self.emit(f"{fn.qualname}: suspected bug: {c.call} contradicts \"{c.spec_quote}\"")

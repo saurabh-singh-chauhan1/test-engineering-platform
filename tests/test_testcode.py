@@ -3,6 +3,7 @@ from testeng.domain.testcode import (
     count_checks,
     merge_fix,
     parse_test_file,
+    spec_probe_from_test,
     stabilise_hypothesis,
     unit_at_line,
     unit_repro,
@@ -114,8 +115,24 @@ def test_append_round_keeps_accepted_tests_and_header():
     tf = parse_test_file(merged)
     assert list(tf.units) == ["test_one", "test_two", "test_three"]
     assert "return 3" in merged and "return 4" not in merged  # accepted fixture wins
-    assert "from pkg import f, h" in merged
+    assert "from pkg import h" in merged and merged.count("import f") == 1   # only the new name is added
     assert any("value" in n for n in notes)
+
+
+def test_a_later_round_never_imports_a_name_twice():
+    """Live run: round 2 re-imported `reserve` alongside `OutOfStock`; ruff's F811 then rejected every new test."""
+    from testeng.execution.lint import lint
+
+    accepted = parse_test_file("import sqlite3\n\nimport pytest\nfrom shop.catalog import reserve\n\n\n"
+                               "@pytest.fixture\ndef conn():\n    return sqlite3.connect(':memory:')\n\n\n"
+                               "def test_one(conn):\n    assert reserve(conn, 1) == 0\n")
+    new = parse_test_file("import sqlite3\n\nimport pytest\nfrom shop.catalog import OutOfStock, reserve\n\n\n"
+                          "def test_two(conn):\n    with pytest.raises(OutOfStock):\n        reserve(conn, 9)\n")
+    merged, _ = append_round(accepted, new)
+    assert "from shop.catalog import OutOfStock\n" in merged
+    assert merged.index("import OutOfStock") < merged.index("@pytest.fixture")   # with the imports
+    assert list(parse_test_file(merged).units) == ["test_one", "test_two"]
+    assert lint(merged, "tests/test_x.py") == []
 
 
 def test_unit_repro_is_standalone():
@@ -168,3 +185,52 @@ def test_expectations_skip_non_literal_expected_values():
             "    assert cart.shipping() is not None\n    assert total(1) == 2\n")
     assert expectations(code, "test_ship", "shipping") == []          # found in the live platform run
     assert expectations(code, "test_ship", "total") == [(None, "total(1)", "2")]
+
+
+RESERVE_TESTS = """import pytest
+from shop.catalog import OutOfStock, reserve
+from shop.db import connect
+
+
+@pytest.fixture
+def conn(testeng_sqlite_path):
+    return connect(testeng_sqlite_path)
+
+
+def test_exact_stock(conn):
+    conn.execute("INSERT INTO books VALUES ('b1', 5)")
+    with pytest.raises(OutOfStock, match="5 in stock"):
+        reserve(conn, "b1", 5)
+    assert conn.total_changes == 1
+
+
+def test_left(conn):
+    conn.execute("INSERT INTO books VALUES ('b1', 5)")
+    left = reserve(conn, "b1", 2)
+    assert left == 3
+"""
+
+
+def test_spec_probe_from_a_test_keeps_its_setup_and_swaps_only_the_contradicting_check():
+    """Live run: `reserve(conn, ...)` needs the test's own connection, so a probe from literals alone was impossible
+    and a bug-locking test passed the spec audit."""
+    tf = parse_test_file(RESERVE_TESTS)
+    probe = spec_probe_from_test(tf, "test_exact_stock", "reserve", 'reserve(conn, "b1", 5)', "0", False)
+    assert probe is not None and probe.startswith("import pytest\nfrom shop.catalog")
+    assert "def conn(testeng_sqlite_path)" in probe                       # the file's fixtures come along
+    body = probe.split("def test_spec_probe(conn):\n", 1)[1]
+    assert [ln.strip() for ln in body.strip().splitlines()] == ["conn.execute(\"INSERT INTO books VALUES ('b1', 5)\")",
+                                         "assert reserve(conn, 'b1', 5) == 0"]  # cut after the check
+    swapped = spec_probe_from_test(tf, "test_left", "reserve", "reserve(conn, 'b1', 2)", "OutOfStock", True)
+    assert swapped.rstrip().endswith("with pytest.raises(OutOfStock):\n        reserve(conn, 'b1', 2)")
+
+
+def test_spec_probe_from_a_test_refuses_what_it_cannot_check_safely():
+    tf = parse_test_file(RESERVE_TESTS)
+    probe = spec_probe_from_test
+    assert probe(tf, "test_exact_stock", "reserve", 'reserve(conn, "b1", 4)', "1", False) is None  # call not in test
+    assert probe(tf, "test_exact_stock", "reserve", 'reserve(conn, "b1", 5)', "left", False) is None  # not a literal
+    assert probe(tf, "test_exact_stock", "reserve", 'reserve(conn, "b1", 5)', "NoSuchError", True) is None
+    assert probe(tf, "test_exact_stock", "release", 'reserve(conn, "b1", 5)', "0", False) is None  # other function
+    assert probe(tf, "test_missing", "reserve", 'reserve(conn, "b1", 5)', "0", False) is None
+    assert probe(tf, "test_exact_stock", "reserve", 'reserve(conn, "b1", 5)', "ValueError", True) is not None
