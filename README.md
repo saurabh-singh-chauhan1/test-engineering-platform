@@ -4,7 +4,8 @@ A platform that finds untested and risky code in a repository, writes unit and e
 
 > **Status:** ✅ Phases 1-8 built: CLI, gates, mutation testing, code RAG, flaky detective, platform (API, Postgres,
 > Redis workers, Docker sandboxes), GitHub integration, React dashboard, Playwright E2E + healing, evals and
-> observability. Phase 9: the integration-test writer is built; JS/TS and Java are next. 127 tests.
+> observability. Phase 9: the integration-test writer and a JS/TS track (Jest + StrykerJS, CLI) are built;
+> JS/TS in the platform and Java are next. 143 tests.
 > See the [Roadmap](#-roadmap).
 
 ---
@@ -83,7 +84,7 @@ Failing tests are triaged (rules first, the LLM only for ambiguous cases) and te
 | **Self-Healing E2E** | Matches broken locators against the failure-time accessibility tree, verifies by re-running, applies only on approval | 7 ✅ |
 | **Evals + operations** | Known-bug benchmark scored against fixed versions, CI gate with recorded replay, OpenTelemetry, Prometheus, JSON logs | 8 ✅ |
 | **Integration Test Writer** | Tests across modules with real databases (fresh SQLite file or PostgreSQL database per test, served by the platform on a private network) and faked HTTP | 9 ✅ |
-| **JS/TS** | Jest + Stryker | 9 (planned) |
+| **JS/TS track** | `testeng js`: tree-sitter analysis of JS/TS, Jest tests through the same gates, StrykerJS kill matrix, doc-comment bug reports ([ADR 0010](docs/adr/0010-js-ts-track.md)) | 9b ✅ (CLI) |
 
 ---
 
@@ -211,18 +212,18 @@ Implemented as a **LangGraph** state machine checkpointed after every node (SQLi
 | **Security** | Sandboxed untrusted code (network-less, capability-free containers, per-run volume subpaths), secret stripping, HMAC webhooks, prompt-injection defence (repo content is fenced data; model claims are verified in code) |
 | **DevOps** | Docker Compose, multi-job GitHub Actions CI, a published GitHub Action, migrations as a deploy step |
 | **Observability** | OpenTelemetry traces with GenAI attributes (Langfuse-ready), Prometheus metrics, JSON logs with trace ids |
-| **Quality of the platform itself** | 127 tests, eval gate in CI, dogfooded mutation report |
+| **Quality of the platform itself** | 143 tests, eval gate in CI, dogfooded mutation report |
 
 ---
 
 ## 🛠 Tech stack
 | Layer | Choice |
 |---|---|
-| Language | Python 3.12 (platform); target repos: Python (JS/TS planned) |
+| Language | Python 3.12 (platform); target repos: Python, JavaScript/TypeScript (Jest) |
 | Agent framework | LangGraph (SQLite / Postgres checkpointers) |
 | LLMs | Ollama (Qwen2.5-Coder 7B, bulk) · Gemini free tier (hard steps) · Claude (optional); disk cache, per-run budget, replay mode |
 | Code analysis | `ast` (functions, McCabe, mutation), tree-sitter (chunks, call graph), git CLI (churn, changed lines, bug history) |
-| Test tools | pytest, coverage.py (dynamic contexts), own AST mutation engine, Hypothesis, Ruff, own pytest plugin (results, contexts, shuffle, guard), Playwright + pytest-playwright |
+| Test tools | pytest, coverage.py (dynamic contexts), own AST mutation engine, Hypothesis, Ruff, own pytest plugin (results, contexts, shuffle, guard), Playwright + pytest-playwright; JS/TS: Jest (Istanbul coverage, `--randomize`), StrykerJS |
 | RAG | rank-bm25 + fastembed (bge-small, ONNX), RRF |
 | API | FastAPI, Pydantic v2, PyJWT |
 | Database | SQLAlchemy 2 + Alembic; SQLite locally, Postgres in platform mode |
@@ -279,7 +280,7 @@ test-engineering-platform/
 ├── README.md · LICENSE · pyproject.toml · .env.example · Dockerfile · docker-compose.yml
 ├── .github/workflows/ci.yml        # lint, unit, pipeline/Docker/E2E tests, dashboard build, eval gate, compose boot
 ├── action/                         # the published GitHub Action
-├── docs/adr/ · docs/deploy.md      # 9 ADRs, deployment and operations guide
+├── docs/adr/ · docs/deploy.md      # 10 ADRs, deployment and operations guide
 ├── src/testeng/
 │   ├── domain/                     # pure core: models, mutation, testcode, policy, gates, risk, triage, flakiness
 │   ├── ports/                      # Sandbox and LLM interfaces
@@ -291,17 +292,18 @@ test-engineering-platform/
 │   ├── agents/                     # context builder, prompts, output schemas
 │   ├── pipeline/                   # engine (gates), LangGraph graph, report
 │   ├── e2e/                        # explorer, runner + recorder, generator, healer
+│   ├── js/                         # JS/TS track: analysis (tree-sitter), Jest/Stryker runner, test-file units, agents, pipeline
 │   ├── github/                     # client (App/token), webhooks, PR bot
 │   ├── api/                        # FastAPI app
 │   ├── migrations/                 # Alembic (shipped in the package)
 │   ├── service.py · services.py (databases for integration tests) · jobs.py · worker.py · flaky.py · evals.py
 │   │   · observability.py · demo.py · cli.py
 ├── dashboard/                      # React + Vite + TypeScript + Recharts
-├── sandbox-images/python-runner/   # Docker sandbox image
+├── sandbox-images/                # Docker sandbox images: python-runner, node-runner (JS/TS)
 ├── samples/                        # shopcart (planted bug), bookstore (integration: SQLite + HTTP, planted bug),
-│                                   # flakylab (one flaky test per cause), todo_web (E2E app)
+│                                   # flakylab (one flaky test per cause), todo_web (E2E app), jscart (TypeScript, planted bug)
 ├── benchmarks/                     # known-bug cases (generated), BugsInPy converter
-└── tests/                          # 127 tests
+└── tests/                          # 143 tests
 ```
 
 ---
@@ -321,6 +323,8 @@ uv run testeng demo                                    # full pipeline with a sc
 # With an LLM
 uv run testeng run samples/shopcart --top 3
 uv run testeng report <run-id>
+cd samples/jscart && npm ci && cd ../..        # JS/TS track: Jest, ts-jest, StrykerJS
+uv run testeng js samples/jscart --top 3
 
 # Dashboard (single machine): API + built dashboard on http://localhost:8000
 cd dashboard && npm install && npm run build && cd ..
@@ -328,6 +332,7 @@ TESTENG_AUTH=0 uv run testeng api
 
 # Full platform (Postgres, Redis, workers, Docker sandboxes): see docs/deploy.md
 docker build -t testeng-runner:py312 sandbox-images/python-runner
+docker build -t testeng-node-runner:24 sandbox-images/node-runner   # JS/TS track (built on first use too)
 docker compose up --build -d
 ```
 Optional: `ollama pull qwen2.5-coder:7b` moves the bulk work to a local model at no cost; `uv run playwright install chromium` for E2E. Tests: `uv run pytest` (`-m "not slow"` for the fast ones).
@@ -367,6 +372,7 @@ testeng run ./repo --integration                                  # integration 
 testeng resume <run-id> · testeng runs · testeng report <run-id> · testeng apply <run-id>
 testeng flaky ./repo --runs 20 [--explain]                        # flaky tests, causes, polluters
 testeng e2e http://localhost:3000 --login user:pass --reset-url http://localhost:3000/reset
+testeng js ./js-repo [--top 5 | -t slugify] [--keep]                # JS/TS: Jest tests + StrykerJS (repo needs `npm ci`)
 testeng heal tests/e2e --base-url http://localhost:3000 [--apply]
 testeng eval [benchmarks/known_bugs] [--out r.json] [--gate baseline.json]
 testeng demo                                                      # scripted-LLM demo data
@@ -375,7 +381,7 @@ testeng admin create-user <name> --role maintainer [--github login] · testeng a
 testeng comment <run-id> --repo owner/name --pr 12                # for CI
 testeng usage · testeng doctor
 ```
-A run writes `data/runs/<run-id>/`: `report.md`, `accepted/`, `patch.diff`, `bugs/`, `events.log` and its `workspace/`.
+A run writes `data/runs/<run-id>/`: `report.md`, `accepted/`, `patch.diff`, `bugs/`, `events.log` and its `workspace/`. A JS/TS run writes `data/js/<run-id>/`: `report.md`, `result.json`, `accepted/`, `bugs/`.
 
 ---
 
@@ -414,13 +420,18 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 ---
 
 ## ✅ What has been verified
-- **Offline, in tests (127):** the full pipeline with an adversarial scripted LLM, in the local **and** the Docker sandbox; pause on budget and resume; flaky detection on a sample with one flaky test per cause; the REST API with a real run through the job queue; job retry/reschedule/dead-letter semantics; webhooks, PR bot and GitHub App auth against a faked GitHub; GitHub OAuth; Playwright exploration, E2E generation and healing in a real browser; the eval harness against ground truth; tracing and metrics.
+- **Offline, in tests (143):** the full pipeline with an adversarial scripted LLM, in the local **and** the Docker sandbox; pause on budget and resume; flaky detection on a sample with one flaky test per cause; the REST API with a real run through the job queue; job retry/reschedule/dead-letter semantics; webhooks, PR bot and GitHub App auth against a faked GitHub; GitHub OAuth; Playwright exploration, E2E generation and healing in a real browser; the eval harness against ground truth; tracing and metrics.
 - **Live with Docker Compose:** Postgres + Redis + API + arq worker; a flaky scan through the queue with sibling sandbox containers on volume subpaths (correct verdicts, polluter found); a pipeline run whose baseline and risk ranking ran in the Docker sandbox with checkpoints in Postgres, pausing cleanly without an API key; an in-place migration of the live database; the dashboard served by the API, signed in with an API key.
 - **Also checked:** the Ollama adapter against a fake Ollama server (structured output, missing model, server down) and the router's fallback when Ollama is unreachable; the CI workflow, the Action and the Compose file validated structurally (this found and fixed a `hashFiles()` in a job-level `if`, which GitHub rejects); the BugsInPy converter on three real PySnooper bugs (it found the changed function of each; this also fixed a Windows-only shell pipeline).
 - **Live with Gemini (free tier):** two targets of the sample repo, coverage 26.3% -> 49.7% and mutation score 0% -> 100%, 4 tests accepted. That first live run exposed a real weakness: the model wrote `(10, 0)` for `bulk_discount_percent`, copying the code instead of the docstring, and the test was accepted, locking the planted bug in. The spec audit was added in response; on the re-run the live model flagged the case, the probe confirmed the violation, the planted bug was reported with the docstring quoted, and the contradicting cases were dropped (mutation score 95%: the one survivor is the bug's own fix, `> 10` -> `>= 10`). The same run also found and fixed two migration bugs (adopting a database made before migrations; an empty `alembic_version` left by a crashed SQLite upgrade).
 - **Live eval with Gemini** (`benchmarks/eval-baseline.json`, recorded answers in `benchmarks/llm_cache`): 6 of 6 known bugs detected and confirmed against the fixed versions, 0 false reports (including the no-bug control), 0 bug-locking tests, 62.5% of generated tests accepted, +93 points line coverage and +81 points mutation score on the target functions, 1.6 cloud calls per accepted test. Replaying the recording (what CI runs) is deterministic: two replays gave identical metrics and the gate passes. Getting there fixed three issues the live eval exposed: multi-case tests that exposed a bug were discarded whole (now the bug case is split out), duplicate reports (now merged), and a Fixer that flipped an expected value to the buggy one (now caught by a deterministic, parametrize-aware check that removes just that row). It also found that Hypothesis prints absolute workspace paths, which made prompts differ between runs (now stripped).
 - **Live on the full platform:** the run that had paused without a key was resumed through the API: Redis -> arq worker -> Docker sandboxes -> Gemini -> Postgres. It hit a crash on non-literal expected values (`Decimal('40')`), was retried automatically across a worker redeploy with the fix, and finished: coverage 26.3% -> 45.1%, mutation score 0% -> 97%, 4 tests accepted, the planted bug reported.
-- **Not yet verified:** a real Ollama server (not installed here), a real GitHub App/OAuth app, and running the pipeline on the converted BugsInPy repos (third-party code, not executed here).
+- **Live with a local model only (Ollama `qwen2.5-coder:7b` for every tier, 0 cloud calls):** two targets of the sample repo, coverage 26.3% -> 42.3%, mutation score 0% -> 97%, 4 tests accepted, the planted bug reported with the docstring quoted. It found two small issues, both fixed: empty Expected/Actual lines in the report (small models leave them blank), and the run header calling the local model a "fast model".
+- **Live PR bot (token auth) against GitHub.com:** on a private sandbox repo, the bot opened a real pull request from a new `testeng/<run-id>` branch with the 2 accepted test files, the metrics table and the suspected bug in the body, and posted the metrics comment.
+- **Live on BugsInPy (PySnooper 1-3, Docker sandbox, Ollama + Gemini):** 0 of 3 bugs detected, 0 false reports, 8 tests accepted, +57 points line coverage and +62 points mutation score on the target functions. None of the three functions has a docstring, so no bug can be backed by a quoted spec, which is by design. The run exposed an eval-harness bug, now fixed: it scored accepted tests against the fixed version on the host with the platform's own Python. That ran third-party code outside the sandbox, and a missing dependency (`future`) made a correct test count as bug-locking. Re-scored in Docker from the recorded answers (0 API calls), bug-locking is 0.
+- **JS/TS track, offline (tests):** on `samples/jscart` with an adversarial scripted LLM, in the local and the Docker sandbox: planted bug reported with its doc quote, bug-locking test dropped by the audit probe, order-dependent pair rejected as flaky, `Math.random` stopped by the policy, misspelt name fixed, duplicate rejected as redundant, StrykerJS kills 9 -> 17 of 19.
+- **JS/TS track, live with a local model only (Ollama `qwen2.5-coder:7b`, 21 local calls, 0 cloud):** 3 targets of `samples/jscart`, 10 tests accepted, all passing with the full suite. StrykerJS kills 0 -> 18 of 19 (`shippingCents`), 0 -> 4 of 14 (`truncate`), 9 -> 17 of 19 (`bulkDiscountPercent`); statement lines 7 of 7, 3 of 5 and 7 of 7 covered. No accepted test locks the planted bug in, but the bug was not reported either: the 7B model called it a code bug twice without the required spec quote, so the claim was discarded. That is by design: no quote, no report. With Gemini as the hard model the quote is normally given.
+- **Not yet verified:** a real GitHub App and OAuth app (they must be registered on github.com by the owner), webhooks delivered by GitHub.com (needs a public URL), and Java.
 
 ---
 
@@ -435,7 +446,9 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 - [x] **Phase 7: end-to-end testing.** Playwright explorer, role-based test writer, route-coverage gate, self-healing locators with approval
 - [x] **Phase 8: evals + operations.** Known-bug benchmark, bug-locking metric, CI gate with replay, OpenTelemetry, Prometheus, deployment guide
 - [x] **Phase 9a: integration-test writer.** Integration signals, real collaborators in context, platform-run databases (SQLite per test, PostgreSQL on a private network) instead of Testcontainers in the sandbox, faked HTTP ([ADR 0009](docs/adr/0009-integration-tests.md))
-- [ ] **Phase 9b (stretch):** JS/TS (Jest + Stryker), Java via Defects4J
+- [x] **Phase 9b, part 1: JS/TS track.** `testeng js`: tree-sitter analysis, Jest tests through the same gates, StrykerJS kill matrix, doc-comment bug reports, local + Docker sandboxes ([ADR 0010](docs/adr/0010-js-ts-track.md))
+- [ ] **Phase 9b, part 2:** JS/TS runs in the platform (store, API, dashboard, PR bot), Vitest, ESM-only projects
+- [ ] **Phase 9b, part 3 (stretch):** Java via Defects4J (needs a JDK; not started)
 
 ---
 
@@ -457,3 +470,4 @@ Record a run with a live model into `benchmarks/llm_cache`, save its results as 
 | 2026-12-11 | Docker sandbox verified end to end (warm containers); Phases 3-8: code RAG, flaky detective, platform (API, Postgres, arq, auth), GitHub + dashboard, Playwright E2E + healing, evals with bug-locking gate, observability; Compose stack verified live |
 | 2026-12-19 | Review fixes: each git URL run gets its own fresh clone (no shared folder for same-name repos, no stale or racing checkouts); links pointing outside a repo are never followed; `runs.trigger`/`stage` widened for long user names on Postgres; revoking keys also ends JWT sessions; one run per PR head commit, atomically; run ids carry the year |
 | 2026-12-19 | Phase 9a: integration-test writer (`--integration`, API `kind`, Action `tests` input). Finds functions that use a database, HTTP or other repo modules; gives tests a temp SQLite file or a fresh PostgreSQL database per test (run by the platform on an internal Docker network); HTTP faked with `monkeypatch`; `bookstore` sample with a planted bug; ADR 0009. Docker sandbox, Ollama and Playwright verified live; a failed local-model call (timeout, repeat loop, broken JSON) now goes to the hard model instead of pausing the run, and local output is capped at 8192 tokens |
+| 2026-12-19 | Phase 9b part 1: JS/TS track (`testeng js`, Jest + StrykerJS, tree-sitter, `samples/jscart`, node-runner sandbox image, ADR 0010). Live checks: fully local Ollama run, real PR bot on GitHub.com, BugsInPy in Docker. Eval fix: the check against the fixed version runs in the run's own sandbox, and only real failures count as bug-locking. Git repo published to GitHub |
