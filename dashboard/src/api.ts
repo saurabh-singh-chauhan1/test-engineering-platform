@@ -37,3 +37,12 @@ export const pct = (v: number | null | undefined, digits = 1) =>
   v == null ? "–" : `${v.toFixed(digits)}%`;
 export const share = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 export const when = (s: string) => new Date(s).toLocaleString();
+export function ago(s: string) {
+  const sec = (Date.now() - new Date(s).getTime()) / 1000;
+  if (sec < 60) return "just now";
+  const units: [number, string][] = [[60, "minute"], [3600, "hour"], [86400, "day"], [604800, "week"]];
+  let pick = units[0];
+  for (const u of units) if (sec >= u[0]) pick = u;
+  const n = Math.floor(sec / pick[0]);
+  return n > 4 && pick[1] === "week" ? new Date(s).toLocaleDateString() : `${n} ${pick[1]}${n === 1 ? "" : "s"} ago`;
+}

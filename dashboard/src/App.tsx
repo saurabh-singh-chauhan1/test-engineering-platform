@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Unauthorized, api, token } from "./api";
+import { Button, ToastProvider } from "./components";
+import * as I from "./icons";
 import { Login, Repo, Repos, Run } from "./pages";
 
 // Hash routes: #/ · #/repos/:id · #/runs/:id. GitHub sign-in lands on #token=<jwt>.
 function useRoute() {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
-    const on = () => setHash(window.location.hash);
+    const on = () => { setHash(window.location.hash); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
@@ -15,7 +17,7 @@ function useRoute() {
 
 export default function App() {
   const route = useRoute();
-  const [me, setMe] = useState<{ name: string; role: string } | null>(null);
+  const [me, setMe] = useState<{ id?: number; name: string; role: string } | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
 
   useEffect(() => {
@@ -34,19 +36,35 @@ export default function App() {
 
   const parts = route.split("/").filter(Boolean);
   let page = <Repos />;
-  if (parts[0] === "repos" && parts[1]) page = <Repo id={parts[1]} />;
-  if (parts[0] === "runs" && parts[1]) page = <Run id={parts[1]} />;
+  let title = "Repositories";
+  if (parts[0] === "repos" && parts[1]) { page = <Repo id={parts[1]} />; title = "Repository"; }
+  if (parts[0] === "runs" && parts[1]) { page = <Run id={parts[1]} />; title = `Run ${parts[1]}`; }
+  useEffect(() => { document.title = `${needLogin ? "Sign in" : title} · Test Engineering Platform`; }, [title, needLogin]);
 
   return (
-    <>
-      <header className="top">
-        <a className="brand" href="#/">🧪 Test Engineering Platform</a>
-        {me && (
-          <span className="who">{me.name} · {me.role}{" "}
-            <button onClick={() => { token.clear(); setMe(null); setNeedLogin(true); }}>Sign out</button></span>
+    <ToastProvider>
+      <header className="appbar">
+        <a className="brand" href="#/">
+          <span className="mark"><I.Flask size={18} /></span>
+          <span>Test Engineering<small>Autonomous testing platform</small></span>
+        </a>
+        {!needLogin && (
+          <nav aria-label="Main">
+            <a href="#/" className="active">Repositories</a>
+          </nav>
+        )}
+        {me && !needLogin && (
+          <div className="user">
+            <span className="avatar" aria-hidden>{me.name.slice(0, 1).toUpperCase()}</span>
+            <span className="who"><div className="name">{me.name}</div><div className="role">{me.role}</div></span>
+            {me.id !== 0 && (
+              <Button variant="ghost" size="sm" icon={<I.LogOut size={14} />}
+                onClick={() => { token.clear(); setMe(null); setNeedLogin(true); }}>Sign out</Button>
+            )}
+          </div>
         )}
       </header>
       {needLogin ? <Login onDone={check} /> : page}
-    </>
+    </ToastProvider>
   );
 }
