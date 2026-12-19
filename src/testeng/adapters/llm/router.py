@@ -102,6 +102,13 @@ class LLMRouter:
         return result
 
 
+class _ReplayOnly:
+    """Stands in for a cloud model with no key in replay mode (CI's eval gate); the cache never calls it."""
+
+    def structured(self, **_kw):
+        raise LLMError("replay mode: this call was not recorded")
+
+
 def _provider(spec: str, cfg: Settings, usage: UsageTracker) -> Provider:
     kind, _, model = spec.partition(":")
     kind = kind.strip().lower()
@@ -114,9 +121,11 @@ def _provider(spec: str, cfg: Settings, usage: UsageTracker) -> Provider:
         try:
             llm = GeminiLLM(cfg, usage=usage)
         except ValueError as e:  # the SDK refuses to build a client without a key
-            raise LLMError("No Gemini API key: add GEMINI_API_KEY to .env (free key at "
-                           "https://aistudio.google.com/apikey), or run fully local with "
-                           "TESTENG_LLM_HARD=ollama:qwen2.5-coder:7b") from e
+            if not (cfg.llm_replay and cfg.cache_enabled):
+                raise LLMError("No Gemini API key: add GEMINI_API_KEY to .env (free key at "
+                               "https://aistudio.google.com/apikey), or run fully local with "
+                               "TESTENG_LLM_HARD=ollama:qwen2.5-coder:7b") from e
+            llm = _ReplayOnly()  # replay answers from the cache and never calls the model, so no key is needed
         name, cloud = f"gemini ({cfg.gemini_fast_model} / {cfg.gemini_model})", True
     elif kind in ("anthropic", "claude"):
         from .claude import ClaudeLLM

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import os
 import subprocess
 import time
 import uuid
@@ -25,6 +26,16 @@ NODE_RUNNER_DIR = RUNNER_DIR.parent / "node-runner"
 
 class DockerError(RuntimeError):
     pass
+
+
+def container_user(bind_mount: bool) -> str:
+    """The non-root user commands run as. A bind-mounted workspace belongs to the host user: on Linux the container
+    must use the same uid to write in it (1000 only matches by luck; CI runners are 1001). Docker Desktop (Windows,
+    macOS) maps ownership itself, named-volume mode (compose workers) keeps 1000, and root is never passed on."""
+    getuid = getattr(os, "getuid", None)
+    if not bind_mount or getuid is None or getuid() == 0:
+        return "1000:1000"
+    return f"{getuid()}:{os.getgid()}"
 
 
 class DockerSandbox:
@@ -48,6 +59,7 @@ class DockerSandbox:
         # run's folder from the shared named volume instead (volume-subpath: it sees that run's workspace only).
         self.volume = volume
         self.volume_root = volume_root.resolve() if volume_root else None
+        self.user = container_user(bind_mount=not volume)
         self.plugin_args: list[str] = []
         # The bare runner image has no pytest plugins worth loading (Hypothesis works without its plugin, which costs
         # ~0.85 s per start). A derived image with the repo's dependencies keeps autoload for plugins the repo needs.
@@ -61,7 +73,7 @@ class DockerSandbox:
     def _limits(self, workspace: Path, name: str) -> list[str]:
         return ["--name", name, "--label", "testeng=1", "--network", self.network,
                 "--cpus", self.cpus, "--memory", self.memory, "--memory-swap", self.memory,
-                "--pids-limit", str(self.pids), "--user", "1000:1000", "--cap-drop", "ALL",
+                "--pids-limit", str(self.pids), "--user", self.user, "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges", "--tmpfs", "/tmp:rw,size=256m",
                 *self._mount(workspace), "-w", "/work", "-e", "HOME=/tmp"]
 
@@ -189,7 +201,7 @@ class NodeDockerSandbox(DockerSandbox):
         self.ensure_node_image()
         npm = ["npm", "ci" if (workspace / "package-lock.json").exists() else "install", "--ignore-scripts",
                "--no-audit", "--no-fund"]
-        cmd = [self.docker, "run", "--rm", "--user", "1000:1000", "--cap-drop", "ALL", "--security-opt",
+        cmd = [self.docker, "run", "--rm", "--user", self.user, "--cap-drop", "ALL", "--security-opt",
                "no-new-privileges", "--cpus", self.cpus, "--memory", self.memory, "--pids-limit", str(self.pids),
                *self._mount(workspace), "-w", "/work", "-e", "HOME=/tmp", self.image, *npm]
         try:

@@ -76,9 +76,10 @@ def test_docker_command_is_locked_down(tmp_path):
     sb.run(tmp_path, ["python", "-m", "pytest"], env={"A": "1"}, timeout=10)
     cmd = calls[0]
     joined = " ".join(cmd)
-    for flag in ("--network none", "--cap-drop ALL", "--security-opt no-new-privileges", "--user 1000:1000",
+    for flag in ("--network none", "--cap-drop ALL", "--security-opt no-new-privileges", f"--user {sb.user}",
                  "--pids-limit 256", "--tmpfs /tmp:rw,size=256m"):
         assert flag in joined
+    assert not sb.user.startswith("0:")
     assert f"{tmp_path.resolve()}:/work" in joined and "-e A=1" in joined
     assert cmd[-3:] == ["python", "-m", "pytest"]
 
@@ -309,6 +310,21 @@ def test_router_falls_back_when_ollama_is_down(tmp_path, monkeypatch):
     monkeypatch.setattr(router_mod.OllamaLLM, "available", lambda self: True)
     r = router_mod.make_router(Settings(data_dir=tmp_path, llm_bulk="ollama:qwen2.5-coder:7b", llm_hard="gemini"))
     assert r.bulk_provider is not None and not r.bulk_provider.cloud
+
+
+def test_replay_mode_needs_no_cloud_key(tmp_path, monkeypatch):
+    """CI's eval gate replays recorded answers: it has no Gemini key and must not need one."""
+    from testeng.adapters.llm import router as router_mod
+    from testeng.adapters.llm.errors import LLMError
+    from testeng.config import Settings
+
+    for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(router_mod.OllamaLLM, "available", lambda self: False)
+    with pytest.raises(LLMError, match="No Gemini API key"):
+        router_mod.make_router(Settings(data_dir=tmp_path, llm_bulk="gemini", llm_hard="gemini"))
+    r = router_mod.make_router(Settings(data_dir=tmp_path, llm_bulk="gemini", llm_hard="gemini", llm_replay=True))
+    assert r.hard_provider.cloud
 
 
 def test_store_adopts_a_database_made_before_migrations(tmp_path):
