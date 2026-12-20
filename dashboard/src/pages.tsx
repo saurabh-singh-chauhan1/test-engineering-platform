@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Json, STATIC, ago, patchUrl, pct, post, share, token, when } from "./api";
+import { Json, ago, patchUrl, pct, post, share, token, when } from "./api";
 import {
   Button, Card, Code, Delta, Dialog, Empty, ErrorBanner, Meter, PageHeader, RunSteps, Segmented, Skeleton, Status,
   Tile, TrendChart, useApi, useCanAct, useToast,
@@ -197,15 +197,6 @@ export function Repos() {
         actions={canAct && <Button variant="primary" icon={<I.Plus size={15} />} onClick={() => setAdding(true)}>Add repository</Button>} />
 
       {error && <ErrorBanner title="Could not load repositories">{" "}{error}</ErrorBanner>}
-      {STATIC && (
-        <div className="banner info">
-          <I.Shield size={18} />
-          <div className="body"><strong>A read-only snapshot of real runs.</strong> Starting runs needs a server and a
-            password: letting anyone add a repository would run strangers' code and spend the model's API key. For live
-            runs, use the password-protected Streamlit app or run the platform on your own machine.</div>
-        </div>
-      )}
-
       <div className="tiles">
         <Tile label="Repositories" icon={<I.Folder />} value={repos ? String(list.length) : "–"} />
         <Tile label="Runs in progress" icon={<I.Refresh />} value={repos ? String(active) : "–"}
