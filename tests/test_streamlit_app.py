@@ -43,6 +43,7 @@ def test_the_password_unlocks_adding_a_repo(app_env):
     at.text_input[0].input("wrong")
     at.button[1].click().run()  # the form's Unlock button: typing and submitting is one step
     assert not at.session_state.unlocked
+    assert "Wrong password" in " ".join(e.value for e in at.error)
     at.text_input[0].input("s3cret")
     at.button[1].click().run()
     assert at.session_state.unlocked

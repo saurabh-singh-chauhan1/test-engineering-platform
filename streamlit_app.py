@@ -213,9 +213,10 @@ with st.sidebar:
             pw = st.text_input("Password", type="password", placeholder="Password to start runs")
             if st.form_submit_button("Unlock", width="stretch"):
                 st.session_state.unlocked = hmac.compare_digest(pw.encode(), PASSWORD.encode())
-                if not st.session_state.unlocked:
-                    st.error("Wrong password.")
+                st.session_state.wrong_password = not st.session_state.unlocked  # shown after the rerun
                 st.rerun()
+        if st.session_state.pop("wrong_password", False):
+            st.error("Wrong password.")
     st.divider()
     st.markdown("**Status**")
     chips = [("ok", "Gemini key set") if os.environ.get("GEMINI_API_KEY") else ("warn", "No Gemini key: runs will pause"),
@@ -435,14 +436,14 @@ def page_run(run_id: str) -> None:
                     border=True)
         c[1].metric("Mutation score", f"{(m['mutation_after'] or 0) * 100:.0f}%",
                     f"{((m['mutation_after'] or 0) - (m['mutation_before'] or 0)) * 100:+.0f} pts", border=True)
-        c[2].metric("Tests accepted", m["accepted"], f"{m['rejected']} rejected", delta_color="off", border=True)
+        c[2].metric("Tests accepted", m["accepted"], f"{m['rejected']} rejected", delta_color="off", delta_arrow="off", border=True)
         c[3].metric("Suspected bugs", m["bugs"], border=True)
         llm = run.get("llm") or {}
         c[4].metric("Cloud LLM calls", llm.get("cloud_calls", 0),
-                    f"{llm.get('local_calls', 0)} local · {llm.get('cached_calls', 0)} cached", delta_color="off",
+                    f"{llm.get('local_calls', 0)} local · {llm.get('cached_calls', 0)} cached", delta_color="off", delta_arrow="off",
                     border=True)
         patch = PLATFORM.run_dir(run_id) / "patch.diff"
-        if patch.exists():
+        if patch.exists() and m["accepted"]:
             st.download_button("Download the accepted tests (patch)", patch.read_bytes(), f"{run_id}.diff",
                                icon=":material/download:")
 
