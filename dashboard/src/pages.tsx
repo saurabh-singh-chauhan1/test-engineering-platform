@@ -33,7 +33,7 @@ const isUrl = (s: string) => /^https?:\/\//.test(s);
 const shortLocation = (s: string) => (isUrl(s) ? s.replace(/^https?:\/\/(www\.)?/, "") : s.split(/[\\/]/).slice(-2).join("/"));
 
 // ---------------------------------------------------------------- sign in
-export function Login({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+export function Login({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
@@ -64,7 +64,6 @@ export function Login({ onDone, onCancel }: { onDone: () => void; onCancel?: () 
         <Button variant="primary" block disabled={!key} onClick={submit}>Sign in</Button>
         <div className="divider">or</div>
         <a className="btn block" href="/auth/github/login"><I.Github /> Continue with GitHub</a>
-        {onCancel && <Button variant="ghost" block onClick={onCancel}>Back to the read-only demo</Button>}
       </form>
     </div>
   );

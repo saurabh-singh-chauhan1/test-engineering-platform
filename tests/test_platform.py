@@ -68,23 +68,6 @@ def test_auth_and_roles(api, sample_repo):
     assert client.get("/me", headers={"Authorization": f"Bearer {tok}x"}).status_code == 401
 
 
-def test_public_viewer_reads_without_a_token_but_cannot_act(tmp_path, sample_repo):
-    """Public demo (TESTENG_PUBLIC_VIEWER=1): anyone may look, only a key may start or change anything."""
-    cfg = _cfg(tmp_path, public_viewer=True)
-    store = Store(cfg.database_url)
-    factory = _platform_factory(cfg, store)
-    app = create_app(cfg, platform=factory(), queue=InlineQueue(factory, cfg, sync=True, backoff_scale=0))
-    admin = {"Authorization": f"Bearer {store.create_api_key(store.create_user('ada', 'admin'))}"}
-    client = TestClient(app)
-    assert client.get("/me").json() == {"id": -1, "name": "guest", "role": "viewer"}
-    assert client.get("/repos").status_code == 200
-    assert client.post("/repos", json={"location": str(sample_repo)}).status_code == 403
-    repo = client.post("/repos", json={"location": str(sample_repo)}, headers=admin).json()
-    assert client.post(f"/repos/{repo['id']}/runs", json={}).status_code == 403
-    assert client.post(f"/repos/{repo['id']}/flaky", json={}).status_code == 403
-    assert client.get("/repos", headers={"Authorization": "Bearer tek_nope"}).status_code == 401  # a bad key is not a guest
-
-
 @pytest.mark.slow
 def test_run_through_the_api(api, sample_repo):
     client, h, store, queue = api

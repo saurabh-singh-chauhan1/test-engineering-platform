@@ -92,8 +92,6 @@ def create_app(cfg: Settings | None = None, *, platform=None, queue: JobQueue | 
         if not cfg.auth:
             return {"id": 0, "name": "local", "role": "admin"}
         if not authorization or not authorization.lower().startswith("bearer "):
-            if cfg.public_viewer:  # public demo: read-only guest
-                return {"id": -1, "name": "guest", "role": "viewer"}
             raise HTTPException(401, "missing bearer token", headers={"WWW-Authenticate": "Bearer"})
         token = authorization.split(" ", 1)[1].strip()
         if token.startswith("tek_"):

@@ -93,8 +93,6 @@ class Settings:
     job_max_tries: int = field(default_factory=lambda: _int("TESTENG_JOB_MAX_TRIES", 4))
     secret: str = field(default_factory=lambda: _env("TESTENG_SECRET", ""))
     auth: bool = field(default_factory=lambda: _flag("TESTENG_AUTH", "1"))
-    # Public demo: requests without a token may read (viewer role); starting anything still needs a key.
-    public_viewer: bool = field(default_factory=lambda: _flag("TESTENG_PUBLIC_VIEWER", "0"))
     cors_origins: str = field(default_factory=lambda: _env("TESTENG_CORS_ORIGINS", "http://localhost:5173"))
     # Docker sandbox from inside a worker container: mount the run's folder from this named volume (subpath mount)
     docker_volume: str = field(default_factory=lambda: _env("TESTENG_DOCKER_VOLUME", ""))
