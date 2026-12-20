@@ -39,6 +39,44 @@ SAMPLE_NOTES = {
 
 st.set_page_config(page_title="Test Engineering Platform", page_icon="🧪", layout="wide")
 
+# Colors come from .streamlit/config.toml (light theme); this adds the page banner, cards and sidebar chips.
+st.html("""<style>
+.st-key-hero { background: linear-gradient(120deg, #1d4ed8 0%, #2563eb 48%, #7c3aed 100%); border-radius: 18px;
+  padding: 1.5rem 1.9rem 1.2rem; box-shadow: 0 12px 30px -14px rgba(37, 99, 235, .6); }
+.st-key-hero h1 { color: #fff; padding: 0 0 .25rem; }
+.st-key-hero p, .st-key-hero [data-testid="stCaptionContainer"] { color: rgba(255, 255, 255, .9) !important; }
+.st-key-hero code { background: rgba(255, 255, 255, .18); color: #fff; }
+.st-key-hero .stMarkdownBadge { background: #fff !important; font-weight: 700; padding: .1rem .55rem;
+  border-radius: 999px; }
+[data-testid="stMetric"] { background: #fff; border-radius: 14px; border-top: 4px solid #2563eb;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 8px 20px -12px rgba(15, 23, 42, .25); }
+.st-key-kpis [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { border-top-color: #16a34a; }
+.st-key-kpis [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { border-top-color: #7c3aed; }
+.st-key-kpis [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] { border-top-color: #ea580c; }
+.st-key-kpis [data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] { border-top-color: #0891b2; }
+[data-testid="stMetricLabel"] p { font-size: .78rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: #475569; }
+[class*="st-key-card-"], [data-testid="stMain"] [data-testid="stForm"], [data-testid="stExpander"] details {
+  background: #fff; }
+.st-key-kpis [data-testid="stMetric"] { min-height: 8.6rem; }
+[class*="st-key-card-"] { box-shadow: 0 6px 18px -14px rgba(15, 23, 42, .35); border-left: 4px solid #2563eb !important; }
+[class*="st-key-card-flaky"] { border-left-color: #ea580c !important; }
+[class*="st-key-card-bug"] { border-left-color: #dc2626 !important; }
+[data-testid="stDataFrame"] { background: #fff; border-radius: 12px; box-shadow: 0 6px 18px -14px rgba(15, 23, 42, .35); }
+[data-baseweb="tab"] p { font-weight: 600; }
+.brand { display: flex; gap: .7rem; align-items: center; margin-bottom: .2rem; }
+.brand .logo { width: 2.5rem; height: 2.5rem; border-radius: .8rem; display: grid; place-items: center; font-size: 1.3rem;
+  background: linear-gradient(135deg, #2563eb, #7c3aed); box-shadow: 0 6px 14px -6px rgba(37, 99, 235, .7); }
+.brand .name { font-weight: 800; font-size: 1.05rem; color: #1e293b; line-height: 1.2; }
+.brand .tag { font-size: .78rem; color: #64748b; }
+.chips { display: flex; flex-direction: column; gap: .35rem; }
+.chip { display: inline-flex; align-items: center; gap: .45rem; padding: .3rem .65rem; border-radius: 999px;
+  font-size: .8rem; font-weight: 600; width: fit-content; }
+.chip::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.chip.ok { background: #dcfce7; color: #15803d; } .chip.busy { background: #dbeafe; color: #1d4ed8; }
+.chip.off { background: #fff; color: #64748b; border: 1px solid #cfdbf3; } .chip.warn { background: #ffedd5; color: #c2410c; }
+</style>""")
+
 
 # ---------------------------------------------------------------- settings from secrets (before testeng reads env)
 def _secrets() -> dict:
@@ -93,7 +131,7 @@ def demo_state() -> dict:
             from testeng.demo import seed as seed_demo
 
             router = LLMRouter(Provider("scripted demo LLM", ScriptedLLM(demo_respond), cloud=False), None, budget=100)
-            seed_demo(Platform(CFG, router=router), emit=lambda m: None)
+            seed_demo(Platform(CFG, router=router), emit=lambda m: None, samples=SAMPLES)
             state["status"] = "done"
         except Exception as e:  # noqa: BLE001 - shown on the page
             state["status"], state["error"] = "error", str(e)
@@ -155,7 +193,8 @@ def can_start() -> bool:
 
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
-    st.markdown("## 🧪 Test Engineering")
+    st.html('<div class="brand"><div class="logo">🧪</div><div><div class="name">Test Engineering</div>'
+            '<div class="tag">Autonomous testing platform</div></div></div>')
     st.caption("Writes tests with an LLM and keeps only the ones that pass reliably, add coverage or catch "
                "injected bugs. Suspected code bugs and flaky tests are explained.")
     if st.button("Repositories", icon=":material/folder:", width="stretch"):
@@ -179,15 +218,17 @@ with st.sidebar:
                 st.rerun()
     st.divider()
     st.markdown("**Status**")
-    st.caption(("🟢 Gemini key set" if os.environ.get("GEMINI_API_KEY") else "⚪ No Gemini key: runs will pause")
-               + "  \n" + ("🔵 A job is running" if QUEUE.busy else "⚪ No job running")
-               + "  \n" + ("🟢 Runs are kept (Postgres)" if CFG.db_url else "⚪ Runs reset when the app restarts"))
+    chips = [("ok", "Gemini key set") if os.environ.get("GEMINI_API_KEY") else ("warn", "No Gemini key: runs will pause"),
+             ("busy", "A job is running") if QUEUE.busy else ("off", "No job running"),
+             ("ok", "Runs are kept (Postgres)") if CFG.db_url else ("off", "Runs reset when the app restarts")]
+    st.html('<div class="chips">' + "".join(f'<span class="chip {c}">{t}</span>' for c, t in chips) + "</div>")
 
 
 # ---------------------------------------------------------------- pages
 def page_repos() -> None:
-    st.title("Repositories")
-    st.caption("Pick a repository to see its runs and flaky tests, or to generate tests.")
+    with st.container(key="hero"):
+        st.title("Repositories")
+        st.caption("Pick a repository to see its runs and flaky tests, or to generate tests.")
     if DEMO["status"] == "running":
         st.info("Preparing demo runs on the sample repos (about a minute)…", icon=":material/hourglass_top:")
     elif DEMO["status"] == "error":
@@ -207,7 +248,7 @@ def page_repos() -> None:
                      "Flaky tests": flaky})
 
     finished = [r for r in rows if r["Coverage"] is not None]
-    c = st.columns(4)
+    c = st.container(key="kpis").columns(4)
     c[0].metric("Repositories", len(rows), border=True)
     c[1].metric("Job running", "Yes" if QUEUE.busy else "No", border=True)
     c[2].metric("Average coverage", pct(sum(r["Coverage"] for r in finished) / len(finished)) if finished else "–",
@@ -230,7 +271,7 @@ def page_repos() -> None:
     elif DEMO["status"] != "running":
         st.info("No repositories yet: add one below.")
 
-    st.subheader("Add a repository")
+    st.subheader(":blue[:material/add_circle:] Add a repository")
     if not can_start():
         return
     with st.form("add_repo"):
@@ -256,8 +297,9 @@ def page_repo(repo_id: int) -> None:
         return
     if st.button("← Repositories"):
         go()
-    st.title(repo["name"])
-    st.caption(short(repo["location"]))
+    with st.container(key="hero"):
+        st.title(repo["name"])
+        st.caption(short(repo["location"]))
     if short(repo["location"]).startswith("samples/") and repo["name"] in SAMPLE_NOTES:
         st.info(SAMPLE_NOTES[repo["name"]], icon=":material/science:")
     runs = STORE.list_runs(limit=50, repo_id=repo_id)
@@ -265,7 +307,7 @@ def page_repo(repo_id: int) -> None:
     latest = next((r for r in runs if STORE.metrics(r["id"])), None)
     if latest:
         m = STORE.metrics(latest["id"])
-        c = st.columns(4)
+        c = st.container(key="kpis").columns(4)
         c[0].metric("Coverage", pct(m["coverage_after"]), f"{m['coverage_after'] - m['coverage_before']:+.1f} pts",
                     border=True)
         c[1].metric("Mutation score", f"{(m['mutation_after'] or 0) * 100:.0f}%",
@@ -334,8 +376,8 @@ def flaky_section(repo_id: int, flaky: list[dict]) -> None:
         st.caption(f"The whole suite ran {flaky[0]['runs']} times in a shuffled order. A flaky test fails only in some "
                    "of those runs, so \"failed 4 of 8\" is normal: the flipping between pass and fail is what marks "
                    "it as flaky.")
-    for f in flaky:
-        with st.container(border=True):
+    for i, f in enumerate(flaky):
+        with st.container(border=True, key=f"card-flaky-{i}"):
             st.markdown(f"**`{f['test_id']}`**  {badge(f['status'])} :gray-badge[{f['root_cause']}]  "
                         f"failed **{f['failures']} of {f['runs']}** runs")
             why, fix = CAUSE_HELP.get(RootCause(f["root_cause"]) if f["root_cause"] in RootCause._value2member_map_
@@ -357,10 +399,11 @@ def page_run(run_id: str) -> None:
         return
     if st.button(f"← {run.get('repo', {}).get('name', 'Repository')}"):
         go(repo=run["repo_id"])
-    st.title(f"Run `{run_id}`")
     scope = run.get("scope") or {}
-    st.markdown(f"{badge(run['status'])}  {scope.get('kind', 'unit')} tests · {run['trigger']} · "
-                f"started {pd.to_datetime(run['started_at']).strftime('%Y-%m-%d %H:%M UTC')}")
+    with st.container(key="hero"):
+        st.title(f"Run `{run_id}`")
+        st.markdown(f"{badge(run['status'])}  {scope.get('kind', 'unit')} tests · {run['trigger']} · "
+                    f"started {pd.to_datetime(run['started_at']).strftime('%Y-%m-%d %H:%M UTC')}")
 
     live = run["status"] == "running"
 
@@ -387,7 +430,7 @@ def page_run(run_id: str) -> None:
 
     m = STORE.metrics(run_id)
     if m:
-        c = st.columns(5)
+        c = st.container(key="kpis").columns(5)
         c[0].metric("Coverage", pct(m["coverage_after"]), f"{m['coverage_after'] - m['coverage_before']:+.1f} pts",
                     border=True)
         c[1].metric("Mutation score", f"{(m['mutation_after'] or 0) * 100:.0f}%",
@@ -405,11 +448,11 @@ def page_run(run_id: str) -> None:
 
     bugs = STORE.bugs(run_id)
     if bugs:
-        st.subheader(f"Suspected bugs ({len(bugs)})")
+        st.subheader(f":red[:material/bug_report:] Suspected bugs ({len(bugs)})")
         st.caption("Leads to check, not verdicts: each quotes the documentation it contradicts and has a "
                    "reproducing test.")
-        for b in bugs:
-            with st.container(border=True):
+        for i, b in enumerate(bugs):
+            with st.container(border=True, key=f"card-bug-{i}"):
                 st.markdown(f":red-badge[Suspected bug] **`{b['target_key'].split('::')[-1]}`** · "
                             f"confidence {b['confidence'] * 100:.0f}%")
                 st.markdown(b["explanation"])
@@ -421,7 +464,7 @@ def page_run(run_id: str) -> None:
 
     targets = STORE.targets(run_id)
     if targets:
-        st.subheader("Targets")
+        st.subheader(":violet[:material/target:] Targets")
         rows = []
         for t in targets:
             x = t.get("metrics") or {}
@@ -438,7 +481,7 @@ def page_run(run_id: str) -> None:
 
     tests = STORE.tests(run_id)
     if tests:
-        st.subheader("Generated tests")
+        st.subheader(":green[:material/fact_check:] Generated tests")
         acc = [t for t in tests if t["status"] == "accepted"]
         rej = [t for t in tests if t["status"] != "accepted"]
         for tab, group in zip(st.tabs([f"Accepted ({len(acc)})", f"Rejected ({len(rej)})"]), (acc, rej),

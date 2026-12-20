@@ -109,13 +109,16 @@ def demo_respond(schema: str, system: str, prompt: str) -> dict:
     return respond(schema, system, prompt)
 
 
-def seed(platform, emit=print) -> list[str]:
-    """Two runs on samples/shopcart and a flaky scan of samples/flakylab."""
+def seed(platform, emit=print, samples: Path = SAMPLES) -> list[str]:
+    """Two runs on samples/shopcart and a flaky scan of samples/flakylab.
+
+    `samples`: the checkout's samples folder. The default works when testeng runs from the source tree; an installed
+    copy (pip install .) lives in site-packages, so callers there pass the folder."""
     runs = []
     for targets in (["bulk_discount_percent"], ["parse_quantity"]):
-        run_id = platform.start_run(str(SAMPLES / "shopcart"), only=targets, trigger="demo:scripted-llm")
+        run_id = platform.start_run(str(samples / "shopcart"), only=targets, trigger="demo:scripted-llm")
         emit(f"demo run {run_id}: {targets[0]}")
         platform.execute(run_id)
         runs.append(run_id)
-    platform.flaky_scan(str(SAMPLES / "flakylab"), runs=8)
+    platform.flaky_scan(str(samples / "flakylab"), runs=8)
     return runs

@@ -1,10 +1,36 @@
 [theme]
-primaryColor = "#2f6fe4"
-backgroundColor = "#f6f7f9"
+# Light theme: calm blue brand, white cards on a soft blue-gray page, clear status colors.
+base = "light"
+primaryColor = "#2563eb"
+backgroundColor = "#f4f7fc"
+secondaryBackgroundColor = "#eaf0fb"
+textColor = "#1e293b"
+linkColor = "#2563eb"
+borderColor = "#d9e2f1"
+font = "sans-serif"
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+baseRadius = "0.7rem"
+buttonRadius = "0.6rem"
+showWidgetBorder = true
+codeBackgroundColor = "#f1f5fb"
+dataframeHeaderBackgroundColor = "#eaf0fb"
+dataframeHeaderTextColor = "#1e3a8a"
+greenColor = "#16a34a"
+redColor = "#dc2626"
+orangeColor = "#ea580c"
+yellowColor = "#ca8a04"
+blueColor = "#2563eb"
+violetColor = "#7c3aed"
+grayColor = "#64748b"
+chartCategoricalColors = ["#2563eb", "#16a34a", "#7c3aed", "#ea580c"]
+
+[theme.sidebar]
+backgroundColor = "#e9effc"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#16181d"
-font = "sans serif"
-borderColor = "#e3e6eb"
+borderColor = "#cfdbf3"
+
+[client]
+toolbarMode = "minimal"   # no "Deploy" button for visitors
 
 [server]
 headless = true
