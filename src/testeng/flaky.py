@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .domain.flakiness import RISKY, RootCause, classify, static_signals, summarize
+from .domain.flakiness import CAUSE_HELP, RISKY, RootCause, classify, static_signals, summarize
 from .execution.pytest_runner import PytestRunner
 from .rag import CodeIndex
 
@@ -146,6 +146,7 @@ class FlakyDetective:
                 if intrinsic:  # passed alone by luck: no polluter exists, the code says what is random
                     finding.root_cause = intrinsic[0]
                     finding.evidence.append("no polluter found by bisection; classified from code signals")
+        finding.explanation, finding.fix = CAUSE_HELP[finding.root_cause]  # replaced by explain() when asked
         return finding
 
     def explain(self, finding: FlakyFinding, router) -> None:

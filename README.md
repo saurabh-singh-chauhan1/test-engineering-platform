@@ -293,6 +293,12 @@ All settings are environment variables (or `.env`); [.env.example](.env.example)
 ---
 
 ## 🌐 Deploying the demo
+- **Streamlit Community Cloud (free, live runs):** `streamlit_app.py` browses runs and flaky tests, and with a password
+  adds repositories, generates tests and scans for flaky tests (jobs run in the background, one at a time; tests run
+  in the local sandbox, as there is no Docker there). Deploy: share.streamlit.io -> Create app -> this repo, branch
+  `main`, main file `streamlit_app.py`, Python 3.12 (Advanced settings). Secrets: `APP_PASSWORD` (required to start
+  anything), `GEMINI_API_KEY`, and optionally `TESTENG_DB_URL` (a hosted Postgres, e.g. Neon, so runs survive restarts).
+  Locally: `uv run streamlit run streamlit_app.py`.
 - Free, static (Hugging Face static Space): `uv run python deploy/huggingface/static_demo.py --space <user>/<name>` makes demo runs, saves what the dashboard reads as JSON (local paths removed) and uploads the dashboard built with `VITE_STATIC=1`.
 - Full app (Docker Space, needs Hugging Face PRO): `uv run python deploy/huggingface/deploy.py <user>/<name> --mode public|private`. Public: anyone can browse (`TESTENG_PUBLIC_VIEWER=1`), nothing can be started. Private: sign-in off on a private Space, runs allowed, `GEMINI_API_KEY` stored as a Space secret.
 

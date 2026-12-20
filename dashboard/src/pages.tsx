@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Json, ago, patchUrl, pct, post, share, token, when } from "./api";
+import { Json, STATIC, ago, patchUrl, pct, post, share, token, when } from "./api";
 import {
   Button, Card, Code, Delta, Dialog, Empty, ErrorBanner, Meter, PageHeader, RunSteps, Segmented, Skeleton, Status,
   Tile, TrendChart, useApi, useCanAct, useToast,
@@ -7,6 +7,26 @@ import {
 import * as I from "./icons";
 
 const pctFmt = (v: number) => `${v.toFixed(0)}%`;
+// The bundled samples are built to show one thing each: say so, so their results are read the right way.
+const SAMPLE_NOTES: Record<string, string> = {
+  flakylab: "A sample made flaky on purpose: each test has one known cause (shared state, unseeded randomness, set "
+    + "order). Failing in about half of the shuffled runs is expected; the scan's job is to find each one and its cause.",
+  shopcart: "A sample with a planted bug: bulk_discount_percent uses `> 10` where its docstring promises 5% for "
+    + "10 or more items. A good run reports it as a suspected bug instead of writing a test that locks it in.",
+  bookstore: "A sample for integration tests (SQLite + an HTTP rate service) with a planted bug in reserve().",
+  jscart: "A TypeScript sample with a planted bug in bulkDiscountPercent.",
+};
+const CAUSE_HELP: Record<string, [string, string]> = {
+  "order-dependent": ["It shares state with another test: it passes alone and fails when that test runs first.",
+    "Reset the shared state between tests (a fixture or monkeypatch), or stop keeping it in a module-level variable."],
+  "hash-order": ["Its result depends on a set's iteration order, which changes with Python's hash seed on every run.",
+    "Sort the result, or use dict.fromkeys(items) to drop duplicates while keeping the order."],
+  randomness: ["The code uses random numbers without a fixed seed, so some runs take the path the test does not expect.",
+    "Seed the generator in the test, or assert on what holds for every possible result."],
+  time: ["It reads the real clock, so the result depends on when it runs.", "Pass the time in, or freeze it in the test."],
+};
+const sampleNote = (repo: Json | null | undefined) =>
+  repo && /[\\/]?samples[\\/]/.test(repo.location) ? SAMPLE_NOTES[repo.name] : undefined;
 const shareFmt = (v: number) => `${Math.round(v)}%`;
 const go = (href: string) => { window.location.hash = href; };
 const isUrl = (s: string) => /^https?:\/\//.test(s);
@@ -177,6 +197,14 @@ export function Repos() {
         actions={canAct && <Button variant="primary" icon={<I.Plus size={15} />} onClick={() => setAdding(true)}>Add repository</Button>} />
 
       {error && <ErrorBanner title="Could not load repositories">{" "}{error}</ErrorBanner>}
+      {STATIC && (
+        <div className="banner info">
+          <I.Shield size={18} />
+          <div className="body"><strong>A read-only snapshot of real runs.</strong> Starting runs needs a server and a
+            password: letting anyone add a repository would run strangers' code and spend the model's API key. For live
+            runs, use the password-protected Streamlit app or run the platform on your own machine.</div>
+        </div>
+      )}
 
       <div className="tiles">
         <Tile label="Repositories" icon={<I.Folder />} value={repos ? String(list.length) : "–"} />
@@ -262,6 +290,7 @@ export function Repo({ id }: { id: string }) {
   const flakyCount = (flaky ?? []).filter((f) => f.status === "flaky").length;
 
   const flakyFirst = flakyCount > 0 && runs?.length === 0;
+  const note = sampleNote(repo);
   const flakyCard = (
       <Card title="Flaky tests" hint="Tests that pass and fail without a code change, with the likely cause and a fix."
         action={flaky && flaky.length > 0 && <Segmented label="Flaky filter" value={flakyView} onChange={setFlakyView}
@@ -272,7 +301,12 @@ export function Repo({ id }: { id: string }) {
             action={repo && canAct && !flaky.length && <Button icon={<I.Scan size={14} />} onClick={() => setAction({ kind: "flaky", repo })}>Scan for flaky tests</Button>}>
             {flaky.length ? "Every test found earlier is fixed or stable." : "Run a scan to find tests that fail at random."}
           </Empty>
-        ) : flakyList.map((f) => (
+        ) : <>
+          <div className="flaky-item muted" style={{ fontSize: 13 }}>
+            The whole suite ran {flakyList[0].runs} times in a shuffled order. A flaky test fails only in some of those
+            runs, so "failed 4 of 8" is normal: it is the flipping between pass and fail that marks it as flaky.
+          </div>
+          {flakyList.map((f) => (
           <div key={f.id} className="flaky-item">
             <div className="head">
               <code style={{ fontWeight: 600 }}>{f.test_id}</code>
@@ -280,14 +314,14 @@ export function Repo({ id }: { id: string }) {
                 <span className="faint" style={{ fontSize: 12.5 }}>failed {f.failures} of {f.runs} runs</span></div>
             </div>
             {f.polluter && <div className="muted">Fails after <code>{f.polluter}</code> runs first.</div>}
-            {f.explanation && <div>{f.explanation}</div>}
-            {f.fix && <div><strong>Suggested fix:</strong> {f.fix}</div>}
+            {(f.explanation || CAUSE_HELP[f.root_cause]) && <div><strong>Why:</strong> {f.explanation || CAUSE_HELP[f.root_cause][0]}</div>}
+            {(f.fix || CAUSE_HELP[f.root_cause]) && <div><strong>Suggested fix:</strong> {f.fix || CAUSE_HELP[f.root_cause][1]}</div>}
             {f.evidence?.length > 0 && (
               <details className="evidence"><summary>Evidence ({f.evidence.length})</summary>
                 <ul>{f.evidence.map((e: string) => <li key={e}>{e}</li>)}</ul></details>
             )}
           </div>
-        ))}
+        ))}</>}
       </Card>
   );
 
@@ -306,6 +340,8 @@ export function Repo({ id }: { id: string }) {
           <Button icon={<I.Scan size={14} />} onClick={() => setAction({ kind: "flaky", repo })}>Scan for flaky tests</Button>
           <Button variant="primary" icon={<I.Play size={14} />} onClick={() => setAction({ kind: "run", repo })}>Generate tests</Button>
         </>} />
+
+      {note && <div className="banner info"><I.Flask size={18} /><div className="body">{note}</div></div>}
 
       {m && (
         <div className="tiles">

@@ -41,6 +41,7 @@ dependencies = [
     "opentelemetry-sdk>=1.37",
     "opentelemetry-exporter-otlp-proto-http>=1.37",
     "prometheus-client>=0.22",
+    "streamlit>=1.40",
 ]
 
 [project.optional-dependencies]

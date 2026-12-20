@@ -19,3 +19,6 @@ coverage/
 
 # Personal reference notes (ADRs, deploy guide, PDFs): kept local, not published
 docs/
+
+# Streamlit secrets (APP_PASSWORD, GEMINI_API_KEY): set them in Streamlit Cloud, never commit them
+.streamlit/secrets.toml

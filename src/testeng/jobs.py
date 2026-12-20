@@ -131,6 +131,12 @@ class InlineQueue:
         self._lock = threading.Lock()
         self.history: list[tuple[str, tuple, Outcome]] = []
 
+    @property
+    def busy(self) -> bool:
+        """A job is running or waiting (small hosts run one at a time)."""
+        with self._lock:
+            return bool(self._active)
+
     async def enqueue(self, job: str, *args, job_id: str | None = None, defer_until: datetime | None = None) -> bool:
         key = job_id or f"{job}:{args}"
         with self._lock:

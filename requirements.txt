@@ -1,0 +1,2 @@
+# Streamlit Community Cloud installs the project itself (pyproject.toml lists every dependency).
+.
