@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Json, ago, pct, post, share, token, when } from "./api";
+import { Json, ago, patchUrl, pct, post, share, token, when } from "./api";
 import {
   Button, Card, Code, Delta, Dialog, Empty, ErrorBanner, Meter, PageHeader, RunSteps, Segmented, Skeleton, Status,
   Tile, TrendChart, useApi, useCanAct, useToast,
@@ -407,7 +407,7 @@ export function Run({ id }: { id: string }) {
         actions={<>
           {canAct && (run.status === "paused" || run.status === "failed") &&
             <Button icon={<I.Refresh size={14} />} onClick={() => act(`/runs/${id}/resume`, "Resume queued")}>Resume</Button>}
-          {run.status === "done" && <a className="btn" href={`/runs/${id}/patch`} target="_blank" rel="noreferrer">
+          {run.status === "done" && <a className="btn" href={patchUrl(id)} target="_blank" rel="noreferrer">
             <I.Download size={14} /> Download patch</a>}
           {run.pr_url ? <a className="btn primary" href={run.pr_url} target="_blank" rel="noreferrer">
             <I.External size={14} /> View pull request</a>

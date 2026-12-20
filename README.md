@@ -2,6 +2,8 @@
 
 A platform that finds untested and risky code in a repository, writes unit and end-to-end tests for it, and **proves the tests are useful**: each one must pass reliably, add coverage or catch injected bugs (mutation testing), and must not lock in a bug. It reports suspected code bugs with reproducing tests, finds and explains flaky tests, heals end-to-end tests broken by UI changes, and opens pull requests with the accepted tests.
 
+**Live demo:** [huggingface.co/spaces/chauhanss1819/test-engineering-platform](https://huggingface.co/spaces/chauhanss1819/test-engineering-platform), a read-only snapshot of real runs on the bundled samples (tests with every gate, a suspected bug, surviving mutants, a flaky-test scan).
+
 ---
 
 ## 📌 Table of Contents
@@ -287,6 +289,12 @@ All settings are environment variables (or `.env`); [.env.example](.env.example)
 | `GITHUB_TOKEN` or `GITHUB_APP_ID` + `GITHUB_PRIVATE_KEY_PATH` · `GITHUB_WEBHOOK_SECRET` | - | PR bot, webhooks |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` · `TESTENG_PUBLIC_URL` | - | Dashboard GitHub sign-in |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` · `TESTENG_LOG_JSON` · `TESTENG_METRICS_PORT` | - · 0 · 9100 | Observability |
+
+---
+
+## 🌐 Deploying the demo
+- Free, static (Hugging Face static Space): `uv run python deploy/huggingface/static_demo.py --space <user>/<name>` makes demo runs, saves what the dashboard reads as JSON (local paths removed) and uploads the dashboard built with `VITE_STATIC=1`.
+- Full app (Docker Space, needs Hugging Face PRO): `uv run python deploy/huggingface/deploy.py <user>/<name> --mode public|private`. Public: anyone can browse (`TESTENG_PUBLIC_VIEWER=1`), nothing can be started. Private: sign-in off on a private Space, runs allowed, `GEMINI_API_KEY` stored as a Space secret.
 
 ---
 

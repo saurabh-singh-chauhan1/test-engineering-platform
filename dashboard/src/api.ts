@@ -10,7 +10,23 @@ export const token = {
 
 export class Unauthorized extends Error {}
 
+// Static demo build (VITE_STATIC=1): no server; every GET is a JSON file exported next to the page, nothing can change.
+export const STATIC = import.meta.env.VITE_STATIC === "1";
+export const SOURCE_URL = import.meta.env.VITE_SOURCE_URL || "";
+export const staticFile = (path: string, ext = "json") =>
+  `api/${path.replace(/^\//, "").replace(/[?&=]/g, "_")}.${ext}`;
+export const patchUrl = (runId: string) => (STATIC ? staticFile(`/runs/${runId}/patch`, "txt") : `/runs/${runId}/patch`);
+
+async function fromStatic<T>(path: string, init: RequestInit): Promise<T> {
+  if (init.method && init.method !== "GET") throw new Error("This is a read-only demo: run the platform yourself to start runs.");
+  if (path === "/me") return { id: -1, name: "guest", role: "viewer" } as T;
+  const res = await fetch(staticFile(path));
+  if (!res.ok) throw new Error("Not part of the demo data.");
+  return res.json() as Promise<T>;
+}
+
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  if (STATIC) return fromStatic<T>(path, init);
   const t = token.get();
   const res = await fetch(path, {
     ...init,

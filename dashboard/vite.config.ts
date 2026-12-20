@@ -6,6 +6,8 @@ const api = "http://localhost:8000";
 const paths = ["/repos", "/runs", "/auth", "/me", "/health"];
 
 export default defineConfig({
+  // The static demo is served from any folder (a Hugging Face static Space), so its asset links are relative.
+  base: process.env.VITE_STATIC === "1" ? "./" : "/",
   plugins: [react()],
   server: { proxy: Object.fromEntries(paths.map((p) => [p, api])) },
   build: {

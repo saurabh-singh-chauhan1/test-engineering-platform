@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Unauthorized, api, token } from "./api";
+import { SOURCE_URL, STATIC, Unauthorized, api, token } from "./api";
 import { Button, CanAct, ToastProvider } from "./components";
 import * as I from "./icons";
 import { Login, Repo, Repos, Run } from "./pages";
@@ -56,8 +56,10 @@ export default function App() {
         )}
         {guest && !needLogin && (
           <div className="user">
-            <span className="pill info" title="Browse everything; starting runs needs an API key">Read-only demo</span>
-            <Button size="sm" onClick={() => setNeedLogin(true)}>Sign in</Button>
+            <span className="pill info" title={STATIC ? "Real runs, saved as a static page: nothing can be started here" : "Browse everything; starting runs needs an API key"}>Read-only demo</span>
+            {STATIC
+              ? SOURCE_URL && <a className="btn sm" href={SOURCE_URL} target="_blank" rel="noreferrer"><I.Github size={14} /> View source</a>
+              : <Button size="sm" onClick={() => setNeedLogin(true)}>Sign in</Button>}
           </div>
         )}
         {me && !guest && !needLogin && (
