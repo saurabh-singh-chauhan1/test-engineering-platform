@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Json, ago, pct, post, share, token, when } from "./api";
 import {
   Button, Card, Code, Delta, Dialog, Empty, ErrorBanner, Meter, PageHeader, RunSteps, Segmented, Skeleton, Status,
-  Tile, TrendChart, useApi, useToast,
+  Tile, TrendChart, useApi, useCanAct, useToast,
 } from "./components";
 import * as I from "./icons";
 
@@ -13,7 +13,7 @@ const isUrl = (s: string) => /^https?:\/\//.test(s);
 const shortLocation = (s: string) => (isUrl(s) ? s.replace(/^https?:\/\/(www\.)?/, "") : s.split(/[\\/]/).slice(-2).join("/"));
 
 // ---------------------------------------------------------------- sign in
-export function Login({ onDone }: { onDone: () => void }) {
+export function Login({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
@@ -44,6 +44,7 @@ export function Login({ onDone }: { onDone: () => void }) {
         <Button variant="primary" block disabled={!key} onClick={submit}>Sign in</Button>
         <div className="divider">or</div>
         <a className="btn block" href="/auth/github/login"><I.Github /> Continue with GitHub</a>
+        {onCancel && <Button variant="ghost" block onClick={onCancel}>Back to the read-only demo</Button>}
       </form>
     </div>
   );
@@ -156,6 +157,7 @@ function RepoActionDialogs({ action, close }: { action: RepoAction; close: () =>
 
 // ---------------------------------------------------------------- repositories
 export function Repos() {
+  const canAct = useCanAct();
   const { data: repos, error, reload } = useApi<Json[]>("/repos", 10000);
   const [adding, setAdding] = useState(false);
   const [action, setAction] = useState<RepoAction>(null);
@@ -172,7 +174,7 @@ export function Repos() {
     <main>
       <PageHeader title="Repositories"
         subtitle="Pick a repository to generate tests, follow a run, or hunt down flaky tests."
-        actions={<Button variant="primary" icon={<I.Plus size={15} />} onClick={() => setAdding(true)}>Add repository</Button>} />
+        actions={canAct && <Button variant="primary" icon={<I.Plus size={15} />} onClick={() => setAdding(true)}>Add repository</Button>} />
 
       {error && <ErrorBanner title="Could not load repositories">{" "}{error}</ErrorBanner>}
 
@@ -189,7 +191,7 @@ export function Repos() {
       <Card title="All repositories" hint="Coverage and mutation score: before → after the latest run." flush>
         {!repos ? <div className="card-body"><Skeleton rows={3} /></div> : list.length === 0 ? (
           <Empty icon={<I.Folder size={22} />} title="No repositories yet"
-            action={<Button variant="primary" icon={<I.Plus size={15} />} onClick={() => setAdding(true)}>Add your first repository</Button>}>
+            action={canAct && <Button variant="primary" icon={<I.Plus size={15} />} onClick={() => setAdding(true)}>Add your first repository</Button>}>
             Add a git URL or a folder, then generate tests for its riskiest functions.
           </Empty>
         ) : (
@@ -219,12 +221,12 @@ export function Repos() {
                         after={m?.mutation_after == null ? null : m.mutation_after * 100} format={shareFmt} /></td>
                       <td className="num"><span className={`count-badge${r.flaky ? " warn" : ""}`}>{r.flaky}</span></td>
                       <td className="actions-cell" onClick={(e) => e.stopPropagation()}>
-                        <div className="actions" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
+                        {canAct && <div className="actions" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
                           <Button size="sm" variant="primary" icon={<I.Play size={13} />}
                             onClick={() => setAction({ kind: "run", repo: r })}>Generate tests</Button>
                           <Button size="sm" icon={<I.Scan size={13} />} onClick={() => setAction({ kind: "flaky", repo: r })}
                             title="Find flaky tests">Scan</Button>
-                        </div>
+                        </div>}
                       </td>
                     </tr>
                   );
@@ -243,6 +245,7 @@ export function Repos() {
 
 // ---------------------------------------------------------------- one repository
 export function Repo({ id }: { id: string }) {
+  const canAct = useCanAct();
   const { data: repo, error } = useApi<Json>(`/repos/${id}`);
   const { data: trends } = useApi<Json[]>(`/repos/${id}/trends`);
   const { data: runs } = useApi<Json[]>(`/runs?repo_id=${id}`, 10000);
@@ -266,7 +269,7 @@ export function Repo({ id }: { id: string }) {
         flush>
         {!flaky ? <div className="card-body"><Skeleton rows={2} /></div> : flakyList.length === 0 ? (
           <Empty icon={<I.Wave size={22} />} title={flaky.length ? "No flaky tests right now" : "No scan yet"}
-            action={repo && !flaky.length && <Button icon={<I.Scan size={14} />} onClick={() => setAction({ kind: "flaky", repo })}>Scan for flaky tests</Button>}>
+            action={repo && canAct && !flaky.length && <Button icon={<I.Scan size={14} />} onClick={() => setAction({ kind: "flaky", repo })}>Scan for flaky tests</Button>}>
             {flaky.length ? "Every test found earlier is fixed or stable." : "Run a scan to find tests that fail at random."}
           </Empty>
         ) : flakyList.map((f) => (
@@ -299,7 +302,7 @@ export function Repo({ id }: { id: string }) {
           {repo.language && <><span className="sep">·</span><span>{repo.language}</span></>}
           {runs && <><span className="sep">·</span><span>{runs.length} run{runs.length === 1 ? "" : "s"}</span></>}
         </>}
-        actions={repo && <>
+        actions={repo && canAct && <>
           <Button icon={<I.Scan size={14} />} onClick={() => setAction({ kind: "flaky", repo })}>Scan for flaky tests</Button>
           <Button variant="primary" icon={<I.Play size={14} />} onClick={() => setAction({ kind: "run", repo })}>Generate tests</Button>
         </>} />
@@ -329,7 +332,7 @@ export function Repo({ id }: { id: string }) {
       <Card title="Runs" hint="Click a run to see its tests, bugs and gates." flush>
         {!runs ? <div className="card-body"><Skeleton rows={3} /></div> : runs.length === 0 ? (
           <Empty icon={<I.Play size={22} />} title="No runs yet"
-            action={repo && <Button variant="primary" icon={<I.Play size={14} />} onClick={() => setAction({ kind: "run", repo })}>Generate tests</Button>}>
+            action={repo && canAct && <Button variant="primary" icon={<I.Play size={14} />} onClick={() => setAction({ kind: "run", repo })}>Generate tests</Button>}>
             Start a run to get tests for the riskiest functions of this repository.
           </Empty>
         ) : (
@@ -365,6 +368,7 @@ export function Repo({ id }: { id: string }) {
 // ---------------------------------------------------------------- one run
 export function Run({ id }: { id: string }) {
   const toast = useToast();
+  const canAct = useCanAct();
   const { data: run, error, reload } = useApi<Json>(`/runs/${id}`, 4000);
   const live = run?.status === "running";
   const { data: events } = useApi<Json>(`/runs/${id}/events`, live ? 2000 : undefined);
@@ -401,13 +405,13 @@ export function Run({ id }: { id: string }) {
           {run.commit_sha && <><span className="sep">·</span><code>{run.commit_sha.slice(0, 10)}</code></>}
         </>}
         actions={<>
-          {(run.status === "paused" || run.status === "failed") &&
+          {canAct && (run.status === "paused" || run.status === "failed") &&
             <Button icon={<I.Refresh size={14} />} onClick={() => act(`/runs/${id}/resume`, "Resume queued")}>Resume</Button>}
           {run.status === "done" && <a className="btn" href={`/runs/${id}/patch`} target="_blank" rel="noreferrer">
             <I.Download size={14} /> Download patch</a>}
           {run.pr_url ? <a className="btn primary" href={run.pr_url} target="_blank" rel="noreferrer">
             <I.External size={14} /> View pull request</a>
-            : run.status === "done" && <Button variant="primary" icon={<I.Github size={14} />} disabled={!canPr}
+            : canAct && run.status === "done" && <Button variant="primary" icon={<I.Github size={14} />} disabled={!canPr}
               title={canPr ? "Open a pull request with the accepted tests" : "Add GitHub settings to this repository to open pull requests"}
               onClick={() => act(`/runs/${id}/approve`, "Pull request queued")}>Approve and open PR</Button>}
         </>} />

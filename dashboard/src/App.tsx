@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Unauthorized, api, token } from "./api";
-import { Button, ToastProvider } from "./components";
+import { Button, CanAct, ToastProvider } from "./components";
 import * as I from "./icons";
 import { Login, Repo, Repos, Run } from "./pages";
 
@@ -34,6 +34,7 @@ export default function App() {
   };
   useEffect(check, []);
 
+  const guest = me?.id === -1;  // public demo, not signed in
   const parts = route.split("/").filter(Boolean);
   let page = <Repos />;
   let title = "Repositories";
@@ -53,18 +54,26 @@ export default function App() {
             <a href="#/" className="active">Repositories</a>
           </nav>
         )}
-        {me && !needLogin && (
+        {guest && !needLogin && (
+          <div className="user">
+            <span className="pill info" title="Browse everything; starting runs needs an API key">Read-only demo</span>
+            <Button size="sm" onClick={() => setNeedLogin(true)}>Sign in</Button>
+          </div>
+        )}
+        {me && !guest && !needLogin && (
           <div className="user">
             <span className="avatar" aria-hidden>{me.name.slice(0, 1).toUpperCase()}</span>
             <span className="who"><div className="name">{me.name}</div><div className="role">{me.role}</div></span>
             {me.id !== 0 && (
               <Button variant="ghost" size="sm" icon={<I.LogOut size={14} />}
-                onClick={() => { token.clear(); setMe(null); setNeedLogin(true); }}>Sign out</Button>
+                onClick={() => { token.clear(); setMe(null); setNeedLogin(true); check(); }}>Sign out</Button>
             )}
           </div>
         )}
       </header>
-      {needLogin ? <Login onDone={check} /> : page}
+      <CanAct.Provider value={me?.role !== "viewer"}>
+        {needLogin ? <Login onDone={check} onCancel={guest ? () => setNeedLogin(false) : undefined} /> : page}
+      </CanAct.Provider>
     </ToastProvider>
   );
 }

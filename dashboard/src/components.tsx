@@ -25,6 +25,10 @@ export function useApi<T = any>(path: string | null, pollMs?: number) {
   return { data, error, reload: load };
 }
 
+// ---------------------------------------------------------------- may the user start or change things (not a viewer)?
+export const CanAct = createContext(true);
+export const useCanAct = () => useContext(CanAct);
+
 // ---------------------------------------------------------------- toasts
 type Toast = { id: number; text: string; kind: "good" | "critical" };
 const ToastCtx = createContext<(text: string, kind?: Toast["kind"]) => void>(() => {});
