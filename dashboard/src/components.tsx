@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Json, api } from "./api";
+import { Json, api, toDate } from "./api";
 import * as I from "./icons";
 
 // ---------------------------------------------------------------- data loading
@@ -322,7 +322,7 @@ export function TrendChart({ trends }: { trends: Json[] }) {
   const data = trends.map((t, i) => ({
     label: `#${i + 1}`,
     run: t.run_id,
-    date: new Date(t.started_at).toLocaleDateString(),
+    date: toDate(t.started_at).toLocaleDateString(),
     coverage: Number(t.coverage_after?.toFixed(1)),
     mutation: Math.round((t.mutation_after ?? 0) * 100),
   }));

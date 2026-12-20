@@ -36,13 +36,15 @@ export const post = <T = any>(path: string, body: unknown = {}) =>
 export const pct = (v: number | null | undefined, digits = 1) =>
   v == null ? "–" : `${v.toFixed(digits)}%`;
 export const share = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}%`);
-export const when = (s: string) => new Date(s).toLocaleString();
+// The API stores UTC without a zone ("2026-12-19T11:01:08"); without the Z a browser would read it as local time.
+export const toDate = (s: string) => new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + "Z");
+export const when = (s: string) => toDate(s).toLocaleString();
 export function ago(s: string) {
-  const sec = (Date.now() - new Date(s).getTime()) / 1000;
+  const sec = (Date.now() - toDate(s).getTime()) / 1000;
   if (sec < 60) return "just now";
   const units: [number, string][] = [[60, "minute"], [3600, "hour"], [86400, "day"], [604800, "week"]];
   let pick = units[0];
   for (const u of units) if (sec >= u[0]) pick = u;
   const n = Math.floor(sec / pick[0]);
-  return n > 4 && pick[1] === "week" ? new Date(s).toLocaleDateString() : `${n} ${pick[1]}${n === 1 ? "" : "s"} ago`;
+  return n > 4 && pick[1] === "week" ? toDate(s).toLocaleDateString() : `${n} ${pick[1]}${n === 1 ? "" : "s"} ago`;
 }
