@@ -99,6 +99,33 @@ def test_bug_history_from_fix_commits(tmp_path):
     assert bug_chunks(tmp_path / "missing") == []
 
 
+def test_bug_history_skips_commits_that_create_the_file(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "t@example.com")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "calc.py").write_text("def div(a, b):\n    return a / b\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "Fix the wrong layout")  # looks like a fix, but only adds the file
+    assert bug_chunks(tmp_path) == []
+
+
+def test_bug_history_ignores_the_boundary_of_a_shallow_clone(tmp_path):
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _git(origin, "init", "-q")
+    _git(origin, "config", "user.email", "t@example.com")
+    _git(origin, "config", "user.name", "t")
+    (origin / "calc.py").write_text("def div(a, b):\n    return a / b\n")
+    _git(origin, "add", ".")
+    _git(origin, "commit", "-qm", "add calc")
+    (origin / "notes.txt").write_text("x")
+    _git(origin, "add", ".")
+    _git(origin, "commit", "-qm", "fix wrong wording")  # a CI checkout fetches only this commit
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", origin.as_uri(), str(clone)], check=True, capture_output=True)
+    assert bug_chunks(clone) == []  # the boundary commit shows calc.py as new: no past fix
+
+
 def test_code_index_context_for_sample(sample_repo):
     prof = profile_repo(sample_repo)
     idx = CodeIndex(prof.root, prof.source_files, prof.test_files, mode="bm25")
