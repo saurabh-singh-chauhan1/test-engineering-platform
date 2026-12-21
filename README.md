@@ -297,6 +297,9 @@ All settings are environment variables (or `.env`); [.env.example](.env.example)
   `main`, main file `streamlit_app.py`, Python 3.12 (Advanced settings). Secrets: `APP_PASSWORD` (required to start
   anything), `GEMINI_API_KEY`, and optionally `TESTENG_DB_URL` (a hosted Postgres, e.g. Neon, so runs survive restarts).
   Locally: `uv run streamlit run streamlit_app.py`.
+  Free apps sleep after a while without visitors: set the repository variable `STREAMLIT_APP_URL` (Settings ->
+  Secrets and variables -> Actions -> Variables) and the `keep-awake` workflow opens the app every 6 hours,
+  waking it if needed.
 
 ---
 
